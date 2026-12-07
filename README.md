@@ -33,6 +33,8 @@ supabase/schema.sql 데이터베이스 테이블, 보안 규칙(RLS), 함수
 
 > 메일은 Gmail SMTP로 보냅니다. 하루 발송량이 많아지면 도메인을 구입해 Resend 등으로 옮기세요. Supabase 기본 발송 한도는 시간당 30통이며 Authentication > Rate Limits 에서 조정합니다.
 
+> Supabase 무료 요금제는 7일 동안 활동이 없으면 프로젝트를 일시정지합니다. `.github/workflows/keepalive.yml` 이 사흘마다 `public.keepalive()`(supabase/004_keepalive.sql)를 호출해 막습니다. GitHub는 저장소에 60일간 커밋이 없으면 예약 작업을 끄므로, 그때는 Actions 탭에서 다시 켜 주세요. 이미 멈췄다면 Supabase 대시보드에서 **Resume project** 를 누르면 됩니다(멈춘 뒤 약 90일까지).
+
 ---
 
 ## 1. 지금 바로 써 보기 (데모 모드)

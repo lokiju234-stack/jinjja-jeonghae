@@ -1,0 +1,27 @@
+# Supabase 무료 요금제는 7일 동안 활동이 없으면 프로젝트를 일시정지합니다.
+# 사흘마다 가벼운 핑(public.keepalive, supabase/004_keepalive.sql)을 보내 깨어 있게 합니다.
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"   # 사흘마다 12:17 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping Supabase
+        run: |
+          URL=$(grep -o "https://[a-z0-9]*\.supabase\.co" js/config.js | head -1)
+          KEY=$(grep -o "eyJ[^']*" js/config.js | head -1)
+          code=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 20 \
+            -X POST "$URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
+          echo "keepalive -> $code"
+          test "$code" = "200"
