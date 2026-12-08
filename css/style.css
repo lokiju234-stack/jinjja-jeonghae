@@ -739,3 +739,11 @@ button.sk-seg:hover{border-color:var(--sc)}
 .dk-date{background:var(--surface);border:2px solid var(--ink);border-top-width:5px;border-radius:5px}
 @media (max-width:640px){.dock{left:8px;right:8px;transform:none;max-width:none;bottom:max(8px,env(safe-area-inset-bottom,0px));flex-wrap:wrap;gap:2px;padding:4px 6px 6px}.dock-target{width:100%;justify-content:space-between;border-right:0;border-bottom:1px solid var(--line);padding:0 0 2px}.dock-where{flex:1;justify-items:center;text-align:center;max-width:none;padding:2px 6px}.dock-nav{height:34px}.dock-adds{flex:1}.dock-btn{min-width:42px;padding:5px 4px 4px}.plan-root.has-dock{padding-bottom:150px}}
 .dk.cat-move{background:#2b56c9}.dk.cat-food{background:#d99a12}.dk.cat-sight{background:#1d9a69}.dk.cat-stay{background:#7c5cd6}.dk.cat-activity{background:#d9534a}.dk.cat-shop{background:#c2447f}.dk.cat-etc{background:#7a8596}
+/* 여행 길이 고르기 */
+.lens{display:flex;flex-wrap:wrap;gap:3px;padding:3px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;max-width:100%}
+.lens button{font:inherit;font-size:13.5px;border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:7px;cursor:pointer;font-weight:600;white-space:nowrap}
+.lens button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .12)}
+.lens button:disabled{cursor:default;opacity:.45}
+.lens-custom{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;font-size:13px;font-weight:600;color:var(--muted)}
+.lens-custom input{width:58px!important;padding:4px 6px!important;font-size:13.5px;text-align:center}
+.lens-custom.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .12)}

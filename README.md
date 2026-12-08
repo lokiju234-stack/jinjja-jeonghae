@@ -53,7 +53,7 @@ python3 -m http.server 8080
 
 ### 2-1. Supabase 프로젝트 만들기
 1. https://supabase.com 에서 가입 후 **New project** (리전은 `Northeast Asia (Seoul)` 추천).
-2. 왼쪽 **SQL Editor** → `supabase/schema.sql`, 이어서 `002_trip_planner.sql`, `003_plan_segments.sql`, `004_keepalive.sql`, `005_plan_modes.sql`(일정 짜는 방식·댓글·좋아요·구역 담당) 내용을 차례로 붙여 넣고 각각 **Run**.
+2. 왼쪽 **SQL Editor** → `supabase/schema.sql`, 이어서 `002_trip_planner.sql`, `003_plan_segments.sql`, `004_keepalive.sql`, `005_plan_modes.sql`(일정 짜는 방식·댓글·좋아요·구역 담당), `006_longer_trips.sql`(여행 길이 최대 60일) 내용을 차례로 붙여 넣고 각각 **Run**.
 3. **Project Settings → API** 에서 `Project URL`과 `anon public` 키를 복사해 `js/config.js`에 넣습니다.
    - `service_role` 키는 절대 넣지 마세요. 브라우저에 노출되면 모든 데이터가 열립니다.
 

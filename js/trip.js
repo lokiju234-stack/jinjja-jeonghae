@@ -202,7 +202,7 @@
         err.hidden = true;
         const n = parseInt(nd.value, 10);
         if (!(n >= 1 && n <= 60)) return fail('여행 일수는 1~60일 사이로 적어 주세요.');
-        try { await B.updateEvent(ev.id, { trip_days: n, default_nights: Math.min(n - 1, 6) }); notify(); onDone ? onDone() : U.route(); }
+        try { await B.updateEvent(ev.id, { trip_days: n, default_nights: Math.min(n - 1, 59) }); notify(); onDone ? onDone() : U.route(); }
         catch (e) { fail('저장하지 못했어요: ' + e.message); }
       } }, '기간만 정하기');
       return h('div', { class: 'dd' },
@@ -255,7 +255,7 @@
         if (D.list(ps.value, pe.value).length > 93) return fail('후보 기간은 최대 93일까지예요.');
         pollBtn.disabled = true;
         try {
-          await B.updateEvent(ev.id, { date_mode: 'poll', start_date: ps.value, end_date: pe.value, confirmed_start: null, confirmed_end: null, closed: false, default_nights: Math.min(days - 1, 6) });
+          await B.updateEvent(ev.id, { date_mode: 'poll', start_date: ps.value, end_date: pe.value, confirmed_start: null, confirmed_end: null, closed: false, default_nights: Math.min(days - 1, 59) });
           notify(); U.route();
         } catch (e) { fail('저장하지 못했어요: ' + e.message); pollBtn.disabled = false; }
       };

@@ -6,7 +6,19 @@
   const LABEL = { ok: '가능', maybe: '애매', no: '불가' };
   const GLYPH = { ok: '○', maybe: '△', no: '✕' };
   const RANK = { ok: 0, maybe: 1, no: 2 };
-  const LEN_LABEL = ['하루', '1박 2일', '2박 3일', '3박 4일'];
+  const lenLabel = n => (n <= 0 ? '하루' : `${n}박 ${n + 1}일`);
+  const LEN_LABEL = [0, 1, 2, 3, 4, 5, 6].map(lenLabel);
+  const MAX_NIGHTS = 59; // 최대 60일
+  // 여행 길이 고르기: 하루~6박 7일 버튼 + 더 긴 여행은 박 수 직접 입력
+  function lenPicker(cur, maxDays, onPick) {
+    const lim = Math.min(MAX_NIGHTS, maxDays - 1);
+    const btns = LEN_LABEL.map((l, i) => h('button', { type: 'button', 'aria-pressed': String(i === cur), disabled: maxDays < i + 1, onclick: () => onPick(i) }, l));
+    const inp = h('input', { type: 'number', min: '1', max: String(Math.max(1, lim)), inputmode: 'numeric', value: cur > 6 ? String(cur) : '', placeholder: '7', 'aria-label': '박 수 직접 입력' });
+    const pick = () => { const n = parseInt(inp.value, 10); if (n >= 0 && n <= lim) onPick(n); else inp.value = cur > 6 ? String(cur) : ''; };
+    inp.addEventListener('change', pick);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
+    return [...btns, h('label', { class: 'lens-custom' + (cur > 6 ? ' on' : ''), title: '7박 이상은 직접 적어 주세요' }, '직접', inp, '박')];
+  }
 
   let me = null;
   let cleanups = [];
@@ -372,7 +384,7 @@
     const pEnd = h('input', { type: 'date', id: 'nw-end', value: nmEnd });
     const fStart = h('input', { type: 'date', id: 'nw-fstart', value: D.addDays(today, 14) });
     const fEnd = h('input', { type: 'date', id: 'nw-fend', value: D.addDays(today, 15) });
-    const nDays = h('input', { type: 'number', id: 'nw-days', min: '1', max: '30', value: '2', inputmode: 'numeric', style: 'max-width:110px' });
+    const nDays = h('input', { type: 'number', id: 'nw-days', min: '1', max: '60', value: '2', inputmode: 'numeric', style: 'max-width:110px' });
     const err = h('p', { class: 'err-text', hidden: true });
     const submit = h('button', { class: 'btn primary big', type: 'submit' }, '여행 만들고 초대 링크 받기');
 
@@ -382,7 +394,7 @@
       ['undecided', '날짜는 미정, 계획부터', '며칠짜리인지만 정하고 계획을 먼저 짜요. 날짜는 나중에 투표하거나 확정할 수 있어요.'],
     ];
     const modeBox = h('div', { class: 'mode-pick', role: 'radiogroup', 'aria-label': '날짜 정하는 방식' });
-    const lenSeg = h('div', { class: 'seg', role: 'group', 'aria-label': '여행 길이' });
+    const lenSeg = h('div', { class: 'lens', role: 'group', 'aria-label': '여행 길이' });
     const secPoll = h('div', { class: 'ctrls' });
     const secFixed = h('div', { class: 'ctrls' });
     const secUnd = h('div', { class: 'ctrls' });
@@ -392,7 +404,7 @@
         type: 'button', role: 'radio', class: 'mode-card', 'aria-checked': String(mode === k),
         onclick: () => { mode = k; draw(); }
       }, h('b', { text: name }), h('span', { text: sub }))));
-      lenSeg.replaceChildren(...LEN_LABEL.map((l, i) => h('button', { type: 'button', 'aria-pressed': String(i === nights), onclick: () => { nights = i; nDays.value = String(i + 1); draw(); } }, l)));
+      lenSeg.replaceChildren(...lenPicker(nights, 93, i => { nights = i; nDays.value = String(i + 1); draw(); }));
       secPoll.hidden = mode !== 'poll'; secFixed.hidden = mode !== 'fixed'; secUnd.hidden = mode !== 'undecided';
     }
     secPoll.append(
@@ -428,18 +440,18 @@
         if (pEnd.value < pStart.value) return fail('종료일이 시작일보다 빨라요.');
         const span = D.list(pStart.value, pEnd.value).length;
         if (span > 93) return fail('후보 기간은 최대 93일(약 3개월)까지 정할 수 있어요.');
-        if (span < nights + 1) return fail(`${LEN_LABEL[nights]} 일정을 넣기엔 기간이 짧아요.`);
+        if (span < nights + 1) return fail(`${lenLabel(nights)} 일정을 넣기엔 기간이 짧아요.`);
         Object.assign(row, { start_date: pStart.value, end_date: pEnd.value, default_nights: nights, trip_days: nights + 1 });
       } else if (mode === 'fixed') {
         if (!fStart.value || !fEnd.value) return fail('출발일과 마지막 날을 골라 주세요.');
         if (fEnd.value < fStart.value) return fail('마지막 날이 출발일보다 빨라요.');
         const span = D.list(fStart.value, fEnd.value).length;
         if (span > 60) return fail('여행 기간은 최대 60일까지 정할 수 있어요.');
-        Object.assign(row, { confirmed_start: fStart.value, confirmed_end: fEnd.value, trip_days: span, default_nights: Math.min(span - 1, 6) });
+        Object.assign(row, { confirmed_start: fStart.value, confirmed_end: fEnd.value, trip_days: span, default_nights: Math.min(span - 1, MAX_NIGHTS) });
       } else {
         const n = parseInt(nDays.value, 10);
-        if (!(n >= 1 && n <= 30)) return fail('여행 일수는 1일에서 30일 사이로 적어 주세요.');
-        Object.assign(row, { trip_days: n, default_nights: Math.min(n - 1, 6) });
+        if (!(n >= 1 && n <= 60)) return fail('여행 일수는 1일에서 60일 사이로 적어 주세요.');
+        Object.assign(row, { trip_days: n, default_nights: Math.min(n - 1, MAX_NIGHTS) });
       }
       submit.disabled = true;
       try {
@@ -569,7 +581,7 @@
 
     const respCount = h('span', { class: 'eyebrow' });
     const whoAll = h('div', { class: 'who' });
-    const lenSeg = h('div', { class: 'seg', role: 'group', 'aria-label': '일정 길이' });
+    const lenSeg = h('div', { class: 'lens', role: 'group', 'aria-label': '일정 길이' });
     const dowSel = h('div', { class: 'dows', role: 'group', 'aria-label': '출발 요일' });
     const recBox = h('div');
     const copyBtn = h('button', { class: 'btn small', type: 'button' }, '결과 텍스트 복사');
@@ -870,10 +882,7 @@
       const ids = respondents();
       respCount.textContent = `응답 ${ids.length}명`;
       whoAll.replaceChildren(...ids.map(id => h('span', { class: 'chip' + (isMine(id) ? ' me' : ''), text: displayName(id) + (S.entries[id].user_id == null ? ' *' : '') })));
-      lenSeg.replaceChildren(...LEN_LABEL.map((l, i) => h('button', {
-        type: 'button', 'aria-pressed': String(i === S.nights), disabled: S.dates.length < i + 1,
-        onclick: () => { S.nights = i; store.set('eb-n-' + code, i); S.highlight = null; renderResults(); }
-      }, l)));
+      lenSeg.replaceChildren(...lenPicker(S.nights, S.dates.length, i => { S.nights = i; store.set('eb-n-' + code, i); S.highlight = null; renderResults(); }));
       dowSel.replaceChildren(...[5, 6, 0, 1, 2, 3, 4].map(i => h('button', {
         type: 'button', text: D.DOW[i], 'aria-pressed': String(S.startDows.has(i)), title: D.DOW[i] + '요일 시작',
         onclick: () => {
@@ -906,7 +915,7 @@
             type: 'button', class: 'rec' + (n === 0 ? ' top' : ''), 'aria-pressed': String(!!on),
             onclick: () => { S.highlight = on ? null : { i: r.i, L: r.L }; S.selected = on ? null : r.s; renderResults(); }
           }, h('span', { class: 'rk', text: n + 1 }),
-            h('div', {}, h('div', { class: 'when', text: rLabel(r) + (r.L > 1 ? ` · ${LEN_LABEL[S.nights]}` : '') }), why), pill),
+            h('div', {}, h('div', { class: 'when', text: rLabel(r) + (r.L > 1 ? ` · ${lenLabel(S.nights)}` : '') }), why), pill),
             isOwner() ? h('button', {
               type: 'button', class: 'btn small ' + (isConf ? '' : 'primary'), disabled: isConf,
               onclick: async e => {
@@ -999,7 +1008,7 @@
 
     copyBtn.onclick = () => {
       const ids = respondents(); if (!ids.length) return;
-      const lines = [`[${S.ev.title}] 후보 날짜 · ${LEN_LABEL[S.nights]} · 응답 ${ids.length}명`];
+      const lines = [`[${S.ev.title}] 후보 날짜 · ${lenLabel(S.nights)} · 응답 ${ids.length}명`];
       rank(ids).slice(0, 5).forEach((r, i) => {
         let t = `${i + 1}) ${rLabel(r)} — ` + ((!r.no.length && !r.maybe.length) ? '전원 가능' : `가능 ${r.ok.length}명`);
         if (r.no.length) t += ` / 불가: ${names(r.no)}`;
@@ -1084,7 +1093,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, addCleanup,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 
