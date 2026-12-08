@@ -498,6 +498,9 @@
     const nDays = h('input', { type: 'number', id: 'nw-days', min: '1', max: '60', value: '2', inputmode: 'numeric', style: 'max-width:110px' });
     const err = h('p', { class: 'err-text', hidden: true });
     const submit = h('button', { class: 'btn primary big', type: 'submit' }, '여행 만들고 초대 링크 받기');
+    const datesFirst = h('input', { type: 'checkbox', id: 'nw-dfirst', checked: true });
+    const dfRow = h('label', { class: 'check df-row' }, datesFirst,
+      h('span', {}, h('b', { text: '날짜부터 정하기 ' }), h('span', { class: 'hint', text: '날짜가 확정될 때까지 일정표·준비물·정산·다이어리를 잠가서, 멤버들이 날짜부터 하게 해요. 나중에 설정에서 바꿀 수 있어요.' })));
 
     const modes = [
       ['poll', '날짜 투표로 정하기', '후보 기간을 정하면 멤버들이 안 되는 날을 표시하고, 모두 되는 날을 추천해요.'],
@@ -517,6 +520,7 @@
       }, h('b', { text: name }), h('span', { text: sub }))));
       lenSeg.replaceChildren(...lenPicker(nights, 93, i => { nights = i; nDays.value = String(i + 1); draw(); }));
       secPoll.hidden = mode !== 'poll'; secFixed.hidden = mode !== 'fixed'; secUnd.hidden = mode !== 'undecided';
+      dfRow.hidden = mode === 'fixed';
     }
     secPoll.append(
       h('span', { class: 'eyebrow', text: '후보 기간 (이 안에서 날짜를 골라요)' }),
@@ -538,7 +542,7 @@
       h('label', { class: 'f' }, '여행 이름', title),
       h('label', { class: 'f' }, '소개 (선택)', desc),
       h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '날짜는 어떻게 정할까요?' }), modeBox),
-      secPoll, secFixed, secUnd,
+      secPoll, secFixed, secUnd, dfRow,
       err, submit);
     form.addEventListener('submit', async e => {
       e.preventDefault(); err.hidden = true;
@@ -546,6 +550,7 @@
       const tv = title.value.trim();
       if (!tv) return fail('여행 이름을 입력해 주세요.');
       const row = { title: tv, description: desc.value.trim(), date_mode: mode };
+      if (mode !== 'fixed' && datesFirst.checked) row.dates_first = true;
       if (mode === 'poll') {
         if (!pStart.value || !pEnd.value) return fail('후보 기간의 시작일과 종료일을 골라 주세요.');
         if (pEnd.value < pStart.value) return fail('종료일이 시작일보다 빨라요.');

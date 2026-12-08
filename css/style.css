@@ -902,3 +902,36 @@ button.sk-seg:hover{border-color:var(--sc)}
 .ev-gear{justify-self:end;gap:4px}
 @media (max-width:859px){.ev-head{position:relative}.ev-gear{position:absolute;top:14px;right:14px}}
 @media (min-width:860px){.ev-head>.ev-gear{grid-column:2;justify-self:end;align-self:start}}
+
+/* ── 진행 순서: 잠긴 탭, 지금 할 일 ── */
+.tab.locked{color:color-mix(in srgb,var(--muted) 70%,transparent)}
+.tab-lock{font-size:11px;margin-right:4px;filter:grayscale(1);opacity:.75}
+.lock-panel{text-align:center;justify-items:center;padding:36px 20px}
+.lock-panel .sub{max-width:460px;margin:0 auto}
+.lock-ic{font-size:34px;line-height:1}
+.ov-locked .ov-none .hint{margin:0}
+.df-row{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sunk)}
+.df-row .hint{display:block;margin-top:2px}
+.guide{gap:12px;border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.guide.all-done{padding:14px 18px}
+.guide.all-done p{margin:0}
+.guide-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.guide-h h2{font-size:16px;margin:0}
+.guide-h .hint{margin:0}
+.gs-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.gs{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 12px;align-items:start;padding:10px 12px;border-radius:10px;border:1px solid transparent}
+.gs-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--sunk);color:var(--muted);font-family:var(--f-num)}
+.gs-b b{font-size:14.5px;display:block}
+.gs-b p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.gs-a{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.gs.cur{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.gs.cur .gs-n{background:var(--accent);color:var(--accent-ink)}
+.gs-done .gs-n{background:var(--ok-soft);color:var(--ok)}
+.gs-done .gs-b b{color:var(--muted);font-weight:600}
+.gs-wait .gs-n{background:var(--maybe-soft);color:var(--maybe)}
+.gs-lock,.gs-later{opacity:.62}
+.gs-lock .gs-n{font-size:11px;filter:grayscale(1)}
+@media (min-width:700px){
+  .gs{grid-template-columns:28px minmax(0,1fr) auto;align-items:center}
+  .gs-a{grid-column:3;margin-top:0;justify-content:flex-end}
+}

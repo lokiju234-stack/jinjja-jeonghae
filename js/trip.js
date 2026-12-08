@@ -121,6 +121,10 @@
         }, h('b', {}, h('span', { class: 'pm-no', text: String(n + 1) }), m.name), h('span', { text: m.desc }))));
     }
     const settingsLink = (label = '설정에서 바꾸기') => h('a', { class: 'linkbtn', href: `#/e/${code}/people` }, label);
+    // 진행 순서: 방장이 "날짜부터"를 고르면 날짜가 확정될 때까지 아래 탭을 잠금
+    const GATED = ['plan', 'check', 'money', 'diary'];
+    const gate = !!ev.dates_first && !ev.confirmed_start;
+    const isLocked = k => gate && GATED.includes(k);
 
 
     // ── 머리말: 제목, 날짜 요약, 초대
@@ -131,7 +135,10 @@
     const copyMsg = h('button', { class: 'btn small', type: 'button', onclick: () => copyText(inviteText(), copyMsg, linkInput) }, '초대 메시지 복사');
     const shareBtn = navigator.share ? h('button', { class: 'btn small', type: 'button', onclick: () => navigator.share({ title: ev.title, text: `[${ev.title}] 여기서 같이 정하자`, url: shareUrl(code) }).catch(() => {}) }, '공유하기') : null;
     const tabNav = h('nav', { class: 'tabs', 'aria-label': '여행 메뉴' },
-      TABS.map(([k, label]) => h('a', { href: `#/e/${code}/${k}`, class: 'tab', 'aria-current': k === tab ? 'page' : null }, label)));
+      TABS.map(([k, label]) => h('a', {
+        href: `#/e/${code}/${k}`, class: 'tab' + (isLocked(k) ? ' locked' : ''), 'aria-current': k === tab ? 'page' : null,
+        title: isLocked(k) ? '날짜가 정해지면 열려요' : null, 'aria-label': isLocked(k) ? `${label} (잠김, 날짜가 정해지면 열려요)` : null,
+      }, isLocked(k) ? h('span', { class: 'tab-lock', 'aria-label': '잠김', text: '🔒' }) : null, label)));
     const body = h('div', { class: 'tab-body' });
     setPage(
       h('section', { class: 'panel ev-head' },
@@ -158,7 +165,27 @@
       addCleanup(unsub);
     }
     const renderers = { home: tabHome, dates: tabDates, plan: tabPlan, check: tabCheck, money: tabMoney, diary: tabDiary, people: tabPeople };
-    renderers[tab]();
+    if (isLocked(tab)) lockedTab(); else renderers[tab]();
+
+    // ═══════════════ 잠긴 탭 (날짜부터) ═══════════════
+    function lockedTab() {
+      refresh = () => U.route(); // 방장이 날짜를 확정하면 바로 열리도록
+      const label = (TABS.find(t => t[0] === tab) || [])[1] || '이 탭';
+      const ga = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c <= 11171 && c % 28 ? '이' : '가'); };
+      const poll = ev.date_mode === 'poll' && ev.start_date;
+      const text = isOwner
+        ? `날짜를 확정하면 ${ga(label)} 열려요. 멤버들이 뭐부터 할지 헷갈리지 않도록 날짜부터 정하기로 해 두었어요.`
+        : poll ? `방장이 날짜부터 정하기로 했어요. 먼저 날짜 탭에서 되는 날을 표시해 주세요. 날짜가 확정되면 ${ga(label)} 열려요.`
+          : `방장이 날짜부터 정하기로 했어요. 방장이 날짜를 정하면 ${ga(label)} 열려요.`;
+      mount(h('section', { class: 'panel lock-panel' },
+        h('div', { class: 'lock-ic', 'aria-hidden': 'true', text: '🔒' }),
+        h('h2', { text: '날짜부터 정해요' }),
+        h('p', { class: 'sub', text }),
+        h('div', { class: 'row', style: 'justify-content:center' },
+          h('a', { class: 'btn primary', href: `#/e/${code}/dates` }, isOwner ? '날짜 정하러 가기' : poll ? '되는 날 표시하러 가기' : '날짜 탭 보기'),
+          h('a', { class: 'btn ghost', href: `#/e/${code}/home` }, '지금 할 일 보기')),
+        isOwner ? h('p', { class: 'hint' }, '순서 없이 바로 열고 싶다면 ', settingsLink('진행 순서 바꾸기')) : null));
+    }
 
     // ═══════════════ 참여 화면 ═══════════════
     function joinPage(p) {
@@ -222,7 +249,8 @@
       const card = (cls, title, more, ...body) => h('section', { class: 'panel ov-card ' + cls },
         h('div', { class: 'ov-head' }, h('h2', { text: title }), more), ...body);
       const grid = h('div', { class: 'ov' }, h('div', { class: 'empty', text: '불러오는 중…' }));
-      mount(grid);
+      const guideHost = h('div');
+      mount(guideHost, grid);
       async function load() {
         const safe = p => p.catch(() => null);
         const [items, segs, checks, exps, diary, resp] = await Promise.all([
@@ -320,10 +348,97 @@
         return card('ov-people', `멤버 ${members.length}명`, tabLink('people', '멤버·설정'),
           h('ul', { class: 'ov-chips' }, members.map(m => h('li', { class: m.role === 'owner' ? 'host' : '' }, m.display_name))));
       }
+      function lockCard() {
+        return card('ov-plan ov-locked', '일정표 · 준비물 · 정산 · 다이어리', null,
+          h('div', { class: 'ov-none' },
+            h('p', { class: 'hint', text: '🔒 날짜가 정해지면 열려요. 지금은 날짜부터 정해요.' }),
+            h('a', { class: 'btn small primary', href: `#/e/${code}/dates` }, '날짜 탭으로')));
+      }
+      // ── 지금 할 일: 처음 온 사람도 순서대로 따라 하게
+      function steps(d) {
+        const out = [];
+        const lockStep = (title) => ({ title, desc: '날짜가 정해지면 열려요.', state: 'lock' });
+        const toTab = (k, label) => ({ label, href: `#/e/${code}/${k}` });
+        if (isOwner) {
+          out.push(members.length > 1
+            ? { title: '친구 초대하기', desc: `멤버 ${members.length}명이 모였어요.`, state: 'done' }
+            : { title: '친구 초대하기', desc: '초대 링크를 단톡방에 올려 주세요. 링크로 들어와 로그인하면 바로 참여해요.', state: 'todo', copy: true });
+        }
+        // 날짜
+        const poll = ev.date_mode === 'poll' && ev.start_date;
+        const n = (d.resp || []).length;
+        const mine = (d.resp || []).some(r => r.user_id === me.id);
+        if (ev.confirmed_start) out.push({ title: '날짜 정하기', desc: `확정: ${D.rangeText(ev.confirmed_start, ev.confirmed_end)}`, state: 'done' });
+        else if (poll && !mine) out.push({ title: '내가 되는 날 표시하기', desc: '날짜 탭에서 안 되는 날만 골라 주면 돼요. 1분이면 끝나요.', state: 'todo', go: toTab('dates', '되는 날 표시하기') });
+        else if (poll && isOwner) out.push({ title: '날짜 확정하기', desc: `멤버 ${members.length}명 중 ${Math.min(n, members.length)}명이 응답했어요. 추천 날짜를 보고 확정해 주세요.`, state: 'todo', go: toTab('dates', '날짜 확정하러 가기') });
+        else if (poll) out.push({ title: '방장이 날짜를 확정하는 중', desc: `내 응답은 들어갔어요. ${n}명이 응답했고, 방장이 확정하면 여기서 바로 보여요.`, state: 'wait', go: toTab('dates', '결과 보기') });
+        else if (isOwner) out.push({ title: '날짜 정하기', desc: '날짜를 바로 정하거나, 멤버들에게 되는 날을 물어보세요.', state: 'todo', go: toTab('dates', '날짜 정하러 가기') });
+        else out.push({ title: '방장이 날짜를 정하는 중', desc: '방장이 날짜를 정하면 여기서 바로 보여요.', state: 'wait' });
+        // 일정표
+        const set = d.items.filter(x => x.status !== 'proposal' && x.day_index != null && x.day_index < days);
+        const filled = days > 0 && [...Array(days).keys()].every(i => set.some(x => x.day_index === i));
+        const mode = MODES[ev.plan_mode] ? ev.plan_mode : 'free';
+        if (isLocked('plan')) out.push(lockStep('일정표 짜기'));
+        else {
+          const myZones = d.segs.filter(sg => sg.assignee === me.id);
+          let st = { title: '일정표 같이 짜기', desc: '누구나 일정을 넣을 수 있어요. 하루씩 채워 보세요.' };
+          if (mode === 'owner') st = isOwner ? { title: '일정표 짜기', desc: '방장이 일정을 다 짜요. 멤버들은 댓글로 의견을 내요.' }
+            : set.length ? { title: '일정 보고 의견 내기', desc: '방장이 짠 일정에 댓글이나 좋아요를 남겨 주세요.' }
+              : { title: '방장이 일정을 짜는 중', desc: '방장이 일정을 넣으면 여기서 보고 의견을 낼 수 있어요.', wait: true };
+          else if (mode === 'together') st = isOwner ? { title: '지역 뼈대 잡고 후보 확정하기', desc: '날짜별 지역을 정하고, 멤버들이 올린 후보 중에서 확정해요.' }
+            : { title: '가고 싶은 곳 후보 올리기', desc: '후보를 올리고 마음에 드는 곳에 좋아요를 눌러 주세요.' };
+          else if (mode === 'zones') st = isOwner ? { title: '구역 나누고 담당 정하기', desc: '날짜별 구역을 나누고 누가 짤지 정해 주세요.' }
+            : myZones.length ? { title: '맡은 구역 일정 짜기', desc: `${myZones.map(z => z.name).join(', ')} 구역을 맡았어요.` }
+              : { title: '방장이 구역을 나누는 중', desc: '구역을 맡게 되면 여기서 알려 드려요.', wait: true };
+          out.push({ ...st, state: filled ? 'done' : st.wait ? 'wait' : 'todo', desc: filled ? `${D.nightsLabel(days)} 일정이 다 채워졌어요.` : st.desc, go: toTab('plan', '일정표 열기') });
+        }
+        // 준비물
+        if (isLocked('check')) out.push(lockStep('준비물 챙기기'));
+        else {
+          const total = d.checks.length, done = d.checks.filter(r => r.done).length;
+          const myOpen = d.checks.filter(r => !r.done && r.assignee === me.id).length;
+          out.push({ title: '준비물 챙기기', state: total && done === total ? 'done' : 'todo', go: toTab('check', '준비물 열기'),
+            desc: !total ? '챙길 것을 적어 두면 누가 맡을지 정할 수 있어요.' : myOpen ? `내가 맡은 것 ${myOpen}개가 남았어요.` : `${done}/${total}개 챙겼어요.` });
+        }
+        // 여행 중·후
+        if (isLocked('money')) out.push(lockStep('여행 가서 정산·다이어리'));
+        else {
+          const started = ev.confirmed_start && ev.confirmed_start <= D.today();
+          out.push({ title: '여행 가서 정산·다이어리', state: d.exps.length && d.diary.length ? 'done' : started ? 'todo' : 'later',
+            desc: started ? '쓴 돈을 적으면 누가 누구에게 얼마 보낼지 계산해 줘요. 사진과 글도 남겨 보세요.' : '여행이 시작되면 쓴 돈과 추억을 여기에 기록해요.',
+            go: toTab('money', '정산 열기'), go2: toTab('diary', '다이어리') });
+        }
+        return out;
+      }
+      function guideCard(d) {
+        const list = steps(d);
+        const doneN = list.filter(x => x.state === 'done').length;
+        const cur = list.findIndex(x => x.state === 'todo');
+        if (doneN === list.length) return h('section', { class: 'panel guide all-done' },
+          h('p', {}, h('b', { text: '할 일을 다 끝냈어요. ' }), '즐거운 여행 되세요!'));
+        const mark = (x, i) => x.state === 'done' ? '✓' : x.state === 'lock' ? '🔒' : x.state === 'wait' ? '…' : String(i + 1);
+        return h('section', { class: 'panel guide', 'aria-label': '지금 할 일' },
+          h('div', { class: 'guide-h' },
+            h('h2', { text: cur >= 0 ? '지금 할 일' : '다음 단계를 기다리는 중' }),
+            h('span', { class: 'hint', text: `${doneN}/${list.length} 완료` })),
+          h('ol', { class: 'gs-list' }, list.map((x, i) => {
+            const isCur = i === cur;
+            const acts = [];
+            if (x.copy) { const b = h('button', { class: 'btn small' + (isCur ? ' primary' : ''), type: 'button' }, '초대 링크 복사'); b.onclick = () => copyText(shareUrl(code), b); acts.push(b); }
+            if (x.go && x.state !== 'lock' && x.state !== 'done') acts.push(h('a', { class: 'btn small' + (isCur ? ' primary' : ''), href: x.go.href }, x.go.label));
+            if (x.go2 && x.state !== 'lock' && x.state !== 'done') acts.push(h('a', { class: 'btn small', href: x.go2.href }, x.go2.label));
+            return h('li', { class: `gs gs-${x.state}` + (isCur ? ' cur' : ''), 'aria-current': isCur ? 'step' : null },
+              h('span', { class: 'gs-n', 'aria-hidden': 'true', text: mark(x, i) }),
+              h('div', { class: 'gs-b' }, h('b', { text: x.title }), h('p', { text: x.desc })),
+              acts.length ? h('div', { class: 'gs-a' }, ...acts) : null);
+          })));
+      }
       function render(d) {
-        grid.replaceChildren(
-          dateCard(d.resp), planCard(d.items, d.segs),
-          h('div', { class: 'ov-side' }, checkCard(d.checks), moneyCard(d.exps), diaryCard(d.diary, d.urls, d.thumbs), peopleCard()));
+        guideHost.replaceChildren(guideCard(d));
+        grid.replaceChildren(...(gate
+          ? [dateCard(d.resp), lockCard(), h('div', { class: 'ov-side' }, peopleCard())]
+          : [dateCard(d.resp), planCard(d.items, d.segs),
+            h('div', { class: 'ov-side' }, checkCard(d.checks), moneyCard(d.exps), diaryCard(d.diary, d.urls, d.thumbs), peopleCard())]));
       }
       load();
     }
@@ -378,6 +493,10 @@
       const top = h('div', { style: 'display:grid;gap:16px' });
       const pollBox = h('div', { style: 'display:grid;gap:20px' });
       mount(top, pollBox);
+      if (gate) top.append(h('div', { class: 'banner info' }, h('b', { text: '날짜부터 정해요. ' }),
+        isOwner ? '날짜를 확정하면 일정표·준비물·정산·다이어리가 열려요.'
+          : ev.date_mode === 'poll' && ev.start_date ? '아래에서 되는 날을 표시해 주세요. 방장이 날짜를 확정하면 일정표가 열려요.'
+            : '방장이 날짜를 정하면 일정표가 열려요.'));
       if (ev.confirmed_start) {
         top.append(h('div', { class: 'banner info row', style: 'justify-content:space-between' },
           h('span', {}, h('b', { text: '여행 날짜 확정: ' }), D.rangeText(ev.confirmed_start, ev.confirmed_end),
@@ -400,7 +519,7 @@
       pollBox.append(h('section', { class: 'panel' },
         h('h2', { text: '아직 날짜를 정하지 않았어요' }),
         h('p', { class: 'sub', text: `${D.nightsLabel(days)} 여행이에요. 날짜를 바로 정하거나, 멤버들한테 되는 날을 물어보세요.` }),
-        isOwner ? dateTools(() => go(`#/e/${code}/plan`)) : h('p', { class: 'hint', text: '날짜는 방장이 정해요. 일정표부터 먼저 짜도 돼요.' })));
+        isOwner ? dateTools(() => go(`#/e/${code}/plan`)) : h('p', { class: 'hint', text: gate ? '날짜는 방장이 정해요.' : '날짜는 방장이 정해요. 일정표부터 먼저 짜도 돼요.' })));
     }
     function dateTools(onDone, pollFolded) {
       const ps = h('input', { type: 'date', id: 'dt-pstart', value: D.addDays(D.today(), 7) });
@@ -1557,6 +1676,22 @@
           h('h2', { text: '날짜·기간' }),
           h('p', { class: 'sub', text: ev.confirmed_start ? sumS.label : `${D.nightsLabel(days)} · 날짜 미정` }),
           dateTools(() => U.route(), true)] },
+        { key: 'order', icon: '🔢', label: '진행 순서', value: ev.dates_first ? '날짜부터' : '자유롭게', body: () => {
+          const omsg = h('p', { class: 'hint' });
+          const opts = [
+            [true, '날짜부터 정해요', '날짜가 확정될 때까지 일정표·준비물·정산·다이어리를 잠가요. 처음 온 멤버도 뭐부터 할지 헷갈리지 않아요.'],
+            [false, '자유롭게 써요', '날짜가 정해지기 전에도 모든 탭을 바로 쓸 수 있어요.'],
+          ];
+          return [h('h2', { text: '진행 순서' }),
+            h('div', { class: 'mode-pick', role: 'radiogroup', 'aria-label': '진행 순서' }, opts.map(([v, name, desc]) => h('button', {
+              type: 'button', role: 'radio', class: 'mode-card', 'aria-checked': String(!!ev.dates_first === v),
+              onclick: async () => {
+                if (!!ev.dates_first === v) return;
+                try { await B.updateEvent(ev.id, { dates_first: v }); notify(); U.route(); }
+                catch (e) { omsg.textContent = '바꾸지 못했어요: ' + e.message; }
+              } }, h('b', { text: name }), h('span', { text: desc })))),
+            h('p', { class: 'hint', text: ev.confirmed_start ? '이미 날짜가 확정돼서 지금은 모든 탭이 열려 있어요.' : '어느 쪽이든 한눈에 탭의 "지금 할 일"이 순서대로 안내해요.' }), omsg];
+        } },
         { key: 'mode', icon: '🧭', label: '계획 방식', value: MODES[mode].name, body: () => [
           h('h2', { text: '계획 방식' }),
           modeCards(mode, async k => {
