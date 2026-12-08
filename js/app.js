@@ -63,7 +63,49 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
   const shareUrl = code => `${location.origin}${location.pathname}#/e/${code}`;
-  function setPage(...nodes) { app.replaceChildren(...nodes); window.scrollTo(0, 0); }
+  function setPage(...nodes) { tip.hide(); app.replaceChildren(...nodes); window.scrollTo(0, 0); }
+  // 날짜 위에 마우스를 올리거나(또는 키보드로 고르거나) 눌렀을 때 뜨는 작은 명단 상자
+  const tip = (() => {
+    let el = null, cur = null;
+    const ensure = () => { if (!el) { el = document.createElement('div'); el.className = 'daytip'; el.setAttribute('role', 'tooltip'); el.hidden = true; document.body.append(el); } return el; };
+    function place() {
+      if (!cur || !cur.isConnected) { hide(); return; }
+      const r = cur.getBoundingClientRect(), t = el;
+      t.style.left = '0px'; t.style.top = '0px';
+      const tw = t.offsetWidth, th = t.offsetHeight;
+      const x = Math.max(8, Math.min(r.left + r.width / 2 - tw / 2, innerWidth - tw - 8));
+      let y = r.top - th - 8, below = false;
+      if (y < 64) { y = r.bottom + 8; below = true; }
+      t.style.left = (x + scrollX) + 'px'; t.style.top = (y + scrollY) + 'px';
+      t.classList.toggle('below', below);
+    }
+    function show(anchor, kids) { ensure(); cur = anchor; el.replaceChildren(...kids); el.hidden = false; place(); }
+    function hide(anchor) { if (!el || (anchor && anchor !== cur)) return; el.hidden = true; cur = null; }
+    // 마우스는 올리면 보이고, 키보드는 포커스로 보여요. 터치는 누를 때 보여 줘요(bind의 onTap).
+    function bind(cell, content) {
+      cell.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(cell, content()); });
+      cell.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(cell); });
+      cell.addEventListener('focus', () => { if (cell.matches(':focus-visible')) show(cell, content()); });
+      cell.addEventListener('blur', () => hide(cell));
+      return cell;
+    }
+    addEventListener('scroll', () => { if (cur) place(); }, { passive: true });
+    addEventListener('resize', () => hide());
+    document.addEventListener('pointerdown', e => { if (cur && !cur.contains(e.target) && !(el && el.contains(e.target))) hide(); }, true);
+    return { show, hide, bind, isOn: a => cur === a };
+  })();
+  // 명단 상자 내용: 제목, "가능 3/4명", 상태별 이름
+  function tipContent(title, total, groups) {
+    const okN = (groups.find(g => g.k === 'ok') || { names: [] }).names.length;
+    const kids = [h('div', { class: 'tt-h', text: title })];
+    if (!total) { kids.push(h('div', { class: 'tt-none', text: '아직 응답이 없어요' })); return kids; }
+    kids.push(h('div', { class: 'tt-n' + (okN === total ? ' all' : '') }, '가능', h('span', { class: 'tt-frac' }, h('b', { text: okN }), `/${total}명`), okN === total ? h('span', { class: 'tt-all', text: '전원 가능' }) : null));
+    for (const g of groups) {
+      if (!g.names.length) continue;
+      kids.push(h('div', { class: 'tt-row ' + g.k }, h('span', { class: 'tt-k', text: g.label }), h('span', { class: 'tt-v', text: g.names.join(', ') })));
+    }
+    return kids;
+  }
   function copyText(text, btn, fallbackEl) {
     const label = btn.textContent;
     const done = () => { btn.textContent = '복사됨 ✓'; setTimeout(() => { btn.textContent = label; }, 1600); };
@@ -568,7 +610,7 @@
           h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn),
           copyFallback,
           h('div', { style: 'display:grid;gap:10px' },
-            h('span', { class: 'eyebrow', text: '날짜별 가능 인원 (날짜를 누르면 명단이 보여요)' }),
+            h('span', { class: 'eyebrow', text: '날짜별 가능 인원 · 마우스를 올리거나 누르면 누가 되는지 보여요' }),
             heatCal,
             h('div', { class: 'legend' },
               h('span', {}, h('i', { class: 'grad' }), '가능 인원 비율'),
@@ -851,8 +893,7 @@
         recs.forEach((r, n) => {
           const total = ids.length;
           const pill = !r.no.length && !r.maybe.length ? h('span', { class: 'pill all', text: '전원 가능' })
-            : !r.no.length ? h('span', { class: 'pill part', text: `${r.ok.length}+${r.maybe.length}△/${total}` })
-            : h('span', { class: 'pill ' + (r.blocked ? 'bad' : 'part'), text: `${r.ok.length}/${total}` });
+            : h('span', { class: 'pill ' + (r.blocked ? 'bad' : 'part') }, `${r.ok.length}/${total}명 가능`, r.maybe.length ? h('small', { text: ` · 애매 ${r.maybe.length}` }) : null);
           const why = h('div', { class: 'why' });
           if (r.blocked) why.append(h('b', { text: '필수 인원 불가 · ' }));
           if (r.no.length) why.append('불가: ', h('b', { text: names(r.no) }));
@@ -886,16 +927,23 @@
         const r = computeDay(d, ids), n = ids.length || 1;
         const ratio = ids.length ? r.ok.length / n : 0;
         const blocked = r.no.some(id => S.required.has(id));
+        const full = ids.length > 0 && r.ok.length === ids.length;
+        const title = `${D.long(d)} (${D.DOW[D.dow(d)]})${D.HOLIDAYS[d] ? ' · ' + D.HOLIDAYS[d] : ''}`;
         const cell = h('button', {
-          type: 'button', class: `day${dowCls(d)}${hiSet.has(d) ? ' inrange' : ''}${S.selected === d ? ' sel' : ''}`,
+          type: 'button', class: `day${dowCls(d)}${hiSet.has(d) ? ' inrange' : ''}${S.selected === d ? ' sel' : ''}${full ? ' full' : ''}`,
           'aria-label': `${D.long(d)}: 가능 ${r.ok.length}명, 애매 ${r.maybe.length}명, 불가 ${r.no.length}명`,
-          onclick: () => { S.selected = S.selected === d ? null : d; renderResults(); }
+          onclick: () => { tip.hide(); S.selected = S.selected === d ? null : d; renderResults(); }
         }, h('span', { class: 'num', text: day }),
           D.HOLIDAYS[d] ? h('span', { class: 'holn', text: D.HOLIDAYS[d] }) : null,
-          h('span', { class: 'cnt', text: ids.length ? `${r.ok.length}/${ids.length}` : '' }),
+          ids.length ? h('span', { class: 'cnt' }, h('b', { text: r.ok.length }), h('small', { text: `/${ids.length}` })) : null,
           h('span', { class: 'bar' }, h('i', { class: 'b-ok', style: `width:${ratio * 100}%` }), h('i', { class: 'b-maybe', style: `width:${ids.length ? r.maybe.length / n * 100 : 0}%` })));
-        if (ids.length) cell.style.background = `color-mix(in oklab, var(--ok) ${Math.round(ratio * 38)}%, var(--surface))`;
+        if (ids.length) cell.style.background = `color-mix(in oklab, var(--ok) ${Math.round(ratio * ratio * 50)}%, var(--surface))`;
         if (blocked && ids.length) cell.style.backgroundImage = 'repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in oklab,var(--no) 22%,transparent) 6px 8px)';
+        tip.bind(cell, () => tipContent(title, ids.length, [
+          { k: 'ok', label: '가능', names: r.ok.map(displayName) },
+          { k: 'maybe', label: '애매', names: r.maybe.map(displayName) },
+          { k: 'no', label: '불가', names: r.no.map(displayName) },
+        ]));
         return cell;
       });
 
@@ -943,7 +991,7 @@
       const foot = h('tr', {}, h('td', { class: 'namecell' }, h('span', { class: 'eyebrow', text: '가능 인원' })));
       const counts = S.dates.map(d => computeDay(d, ids).ok.length);
       const max = Math.max(...counts);
-      counts.forEach(c => foot.append(h('td', { class: c === max && max > 0 ? 'best' : '', text: c })));
+      counts.forEach(c => foot.append(h('td', { class: c === max && max > 0 ? 'best' : '', title: `${ids.length}명 중 ${c}명 가능`, text: c })));
       mxBox.replaceChildren(
         h('div', { class: 'matrix-wrap' }, h('table', { class: 'mx' }, h('thead', {}, head), body, h('tfoot', {}, foot))),
         h('p', { class: 'hint', style: 'margin-top:8px', text: '* 표시는 방장이 대신 입력한 사람이에요. 필수 체크는 내 화면에만 적용돼요.' }));
@@ -1037,7 +1085,7 @@
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
     h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, addCleanup,
-    me: () => me, navToken: () => navToken, datePoll: viewEvent, route,
+    me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 
   // ───────── router ─────────

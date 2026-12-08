@@ -51,34 +51,78 @@
     const stagger = (el, i, base = 0, gap = 120) => { el.style.animationDelay = reduce ? '0ms' : `${base + i * gap}ms`; return el; };
 
     // ── 장면 1: 날짜 투표
+    // 한 명씩 응답이 들어오면 칸마다 "가능 인원/응답 인원"이 바뀌고, 날짜에 올리면 누가 되는지 보여요.
     function sceneDates() {
-      const counts = {};
-      for (let d = 1; d <= 31; d++) counts[d] = PEOPLE.length - Object.values(BUSY).filter(arr => arr.includes(d)).length;
+      const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+      const busyOn = (pi, d) => BUSY[pi].includes(d);
       const cal = h('div', { class: 'dp-cal' });
-      ['일', '월', '화', '수', '목', '금', '토'].forEach((w, i) => cal.append(h('div', { class: 'dp-dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''), text: w })));
+      DOW.forEach((w, i) => cal.append(h('div', { class: 'dp-dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''), text: w })));
       for (let i = 0; i < 5; i++) cal.append(h('div'));
-      let markN = 0;
+      const cells = {};
+      let answered = 0, userTouched = false;
+      const tipBox = h('div', { class: 'dp-tip', hidden: true });
+      const cursor = h('span', { class: 'dp-cursor', hidden: true, 'aria-hidden': 'true' });
+      function tipFor(d) {
+        const wd = (5 + d - 1) % 7;
+        const ok = [], no = [];
+        PEOPLE.slice(0, answered).forEach((p, pi) => (busyOn(pi, d) ? no : ok).push(p.n));
+        return U.tipContent(`1월 ${d}일 (${DOW[wd]})`, answered, [
+          { k: 'ok', label: '가능', names: ok }, { k: 'no', label: '불가', names: no }]);
+      }
+      function showTip(d, withCursor) {
+        const c = cells[d]; if (!c || !c.cell.isConnected) return;
+        tipBox.replaceChildren(...tipFor(d)); tipBox.hidden = false;
+        const x = c.cell.offsetLeft + c.cell.offsetWidth / 2, y = c.cell.offsetTop;
+        const w = tipBox.offsetWidth, max = cal.offsetWidth - w - 2;
+        tipBox.style.left = Math.max(2, Math.min(x - w / 2, max)) + 'px';
+        const top = y - tipBox.offsetHeight - 6;
+        tipBox.style.top = (top < 0 ? y + c.cell.offsetHeight + 6 : top) + 'px';
+        cal.querySelectorAll('.dp-day.hover').forEach(e => e.classList.remove('hover'));
+        c.cell.classList.add('hover');
+        cursor.hidden = !withCursor;
+        if (withCursor) { cursor.style.left = (x + 4) + 'px'; cursor.style.top = (y + c.cell.offsetHeight / 2) + 'px'; }
+      }
+      function hideTip() { tipBox.hidden = true; cursor.hidden = true; cal.querySelectorAll('.dp-day.hover').forEach(e => e.classList.remove('hover')); }
+      function paint() {
+        for (let d = 1; d <= 31; d++) {
+          const c = cells[d];
+          const okN = PEOPLE.slice(0, answered).filter((p, pi) => !busyOn(pi, d)).length;
+          const ratio = answered ? okN / answered : 0;
+          c.heat.style.setProperty('--r', ratio);
+          c.cnt.replaceChildren(...(answered ? [h('b', { text: okN }), `/${answered}`] : []));
+          c.cell.classList.toggle('full', answered === PEOPLE.length && okN === PEOPLE.length);
+        }
+        who.querySelectorAll('.dp-av').forEach((a, i) => a.classList.toggle('done', i < answered));
+      }
       for (let d = 1; d <= 31; d++) {
         const wd = (5 + d - 1) % 7;
-        const ratio = counts[d] / PEOPLE.length;
+        const heat = h('span', { class: 'dp-heat' });
+        const cnt = h('span', { class: 'dp-cnt' });
         const cell = h('div', { class: 'dp-day' + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '') + (d === 15 || d === 16 ? ' pick' : '') },
-          h('span', { class: 'dn', text: d }));
-        const heat = h('span', { class: 'dp-heat' }); heat.style.setProperty('--r', ratio);
-        stagger(heat, 0, 4600, 0); cell.prepend(heat);
-        PEOPLE.forEach((p, pi) => {
-          if (BUSY[pi].includes(d)) {
-            const m = h('span', { class: 'dp-x', text: '✕' }); m.style.color = p.c;
-            stagger(m, markN++, 700, 140); cell.append(m);
-          }
-        });
+          heat, h('span', { class: 'dn', text: d }), cnt);
+        cell.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && answered) { userTouched = true; showTip(d, false); } });
+        cell.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+        cell.addEventListener('click', () => { if (answered) { userTouched = true; showTip(d, false); } });
+        cells[d] = { cell, heat, cnt };
         cal.append(cell);
       }
-      const who = h('div', { class: 'dp-who' }, PEOPLE.map((p, i) => stagger(h('span', { class: 'dp-av' }, h('i', { style: `background:${p.c}`, text: p.n[0] }), p.n), i, 150, 220)));
+      cal.append(tipBox, cursor);
+      const who = h('div', { class: 'dp-who' }, PEOPLE.map((p, i) => stagger(h('span', { class: 'dp-av' }, h('i', { style: `background:${p.c}`, text: p.n[0] }), p.n, h('em', { text: '✓' })), i, 150, 220)));
       const rec = stagger(h('div', { class: 'dp-rec' },
         h('span', { class: 'rk', text: '1' }),
         h('div', {}, h('b', { text: '1/15(금) ~ 1/16(토) · 1박 2일' }), h('small', { text: '4명 모두 가능해요' })),
-        h('span', { class: 'dp-pill', text: '전원 가능' })), 0, 5600);
-      const stamp = stagger(h('div', { class: 'dp-stamp dates', text: '날짜 확정!' }), 0, 7000);
+        h('span', { class: 'dp-pill', text: '전원 가능' })), 0, 6200);
+      const stamp = stagger(h('div', { class: 'dp-stamp dates', text: '날짜 확정!' }), 0, 7400);
+      const later = (ms, fn) => typeTimers.push(setTimeout(() => { if (alive) fn(); }, ms));
+      if (reduce) { answered = PEOPLE.length; requestAnimationFrame(() => { paint(); showTip(15, false); }); }
+      else {
+        paint();
+        PEOPLE.forEach((p, i) => later(800 + i * 750, () => { answered = i + 1; paint(); }));
+        // 직접 마우스를 올린 뒤에는 자동 안내를 멈춰요
+        later(4000, () => { if (!userTouched) showTip(12, true); });
+        later(5400, () => { if (!userTouched) showTip(15, true); });
+        later(7000, () => { if (!userTouched) hideTip(); });
+      }
       return h('div', { class: 'dp-scene' }, who, cal, rec, stamp);
     }
 
