@@ -29,7 +29,7 @@ supabase/schema.sql 데이터베이스 테이블, 보안 규칙(RLS), 함수
 | Supabase 프로젝트 | `jinjja-jeonghae` (ref `sghwlbpksndwwqoinukt`, 도쿄 리전) |
 | Google Cloud 프로젝트 | `jinjja-jeonghae` (OAuth 클라이언트 `jinjja-jeonghae web`, 프로덕션 게시됨) |
 | 로그인 | 이메일(인증 메일 확인 켜짐), Google, Kakao |
-| 카카오 앱 | 카카오디벨로퍼스 앱 `얘들아 이제는 진짜 정해야해` (닉네임 필수·프로필 사진 선택 동의, 이메일 없이 가입 허용) |
+| 카카오 앱 | 카카오디벨로퍼스 앱 `얘들아 이제는 진짜 정해야해` (개인 개발자 비즈 앱, 닉네임 필수·프로필 사진·이메일 선택 동의, Supabase에서 이메일 없이 가입 허용) |
 | 메일 발송 | Gmail SMTP (codasoundcrew@gmail.com, 앱 비밀번호, 하루 약 500통), 한국어 템플릿 |
 
 > 메일은 Gmail SMTP로 보냅니다. 하루 발송량이 많아지면 도메인을 구입해 Resend 등으로 옮기세요. Supabase 기본 발송 한도는 시간당 30통이며 Authentication > Rate Limits 에서 조정합니다.
