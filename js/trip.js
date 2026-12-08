@@ -239,37 +239,90 @@
     async function tabPlan() {
       const SEG_COLORS = { green: '초록', blue: '파랑', amber: '노랑', red: '빨강', purple: '보라', teal: '청록' };
       const SEG_VAR = { green: 'var(--ok)', blue: 'var(--accent)', amber: 'var(--maybe)', red: 'var(--no)', purple: '#7c5cd6', teal: '#1a9aa6' };
+      const MODES = {
+        owner: { name: '나빼고 다 P예요', tag: '방장이 다 짜요', desc: '방장이 일정을 전부 짜고, 멤버들은 일정마다 댓글로 의견을 남겨요.' },
+        together: { name: '다같이 정해요', tag: '후보 올리고 투표', desc: '뼈대(어느 지역에서 며칠)는 방장이 세우고, 세부 일정은 누구나 지도 링크·댓글로 후보를 올려요. 👍를 모아 방장이 확정해요.' },
+        zones: { name: '구역을 나눠요', tag: '구역별 담당', desc: '방장이 구간을 나누고 담당을 정하면, 각자 맡은 구간의 일정을 짜 와요.' },
+        free: { name: '자유롭게 정해요', tag: '누구나 편집', desc: '뼈대부터 지역별 일정까지 누구나 만들고 고칠 수 있어요.' },
+      };
+      const mode = MODES[ev.plan_mode] ? ev.plan_mode : 'free';
+      const STEPS = [['all', '전체 보기'], ['skeleton', '① 뼈대 세우기'], ['fill', '② 일정 채우기']]
+        .concat(mode === 'together' ? [['vote', '③ 후보 고르기']] : [], [['idea', '아이디어 보관함']]);
+
+      // ── 보기 설정 (기기마다 기억)
+      const PREF_KEY = 'eb-plan-view';
+      const pref = Object.assign({ step: 'all', map: true, cost: true, details: true, hideDone: false, compact: false, mine: false },
+        (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })());
+      if (!STEPS.some(s => s[0] === pref.step)) pref.step = 'all';
+      const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(pref)); } catch {} };
+
+      // ── 권한 (서버의 행 수준 보안과 같은 규칙)
+      let items = [], segs = [], comments = [], votes = [];
+      const zoneSegs = day => segs.filter(sg => sg.assignee && day != null && sg.start_day <= day && sg.end_day >= day);
+      const canSkeleton = isOwner || mode === 'free';
+      const canAddTo = day => isOwner || mode === 'free' || mode === 'together'
+        || (mode === 'zones' && (day == null || zoneSegs(day).some(sg => sg.assignee === me.id)));
+      const statusOf = x => (x.status === 'proposal' ? 'proposal' : 'set');
+      const canEdit = x => isOwner || mode === 'free'
+        || (mode === 'together' && statusOf(x) === 'proposal' && x.created_by === me.id)
+        || (mode === 'zones' && canAddTo(x.day_index == null || x.day_index >= days ? null : x.day_index));
+      const canDelete = x => isOwner || (x.created_by === me.id && canEdit(x));
+      const dayKey = x => (x.day_index == null || x.day_index >= days ? null : x.day_index);
+      const votesOf = x => votes.filter(v => v.item_id === x.id);
+      const commentsOf = x => comments.filter(c => c.item_id === x.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+
+      const modeBox = h('section', { class: 'panel plan-mode' });
+      const toolbar = h('div', { class: 'plan-toolbar', role: 'toolbar', 'aria-label': '일정표 도구' });
       const totalBox = h('div', { class: 'row', style: 'justify-content:space-between' });
       const segBox = h('div', { class: 'seg-editor' });
+      const skeletonPanel = h('section', { class: 'panel' },
+        h('div', { class: 'panel-head' }, h('h2', { text: '여행 뼈대' }), h('span', { class: 'hint', text: '예: 1~3일차 서울, 3~5일차 부산' })),
+        h('p', { class: 'hint', text: canSkeleton
+          ? '어느 날 어디에 있을지 구간을 먼저 정하면, 아래 일정표가 구간별 색으로 묶여 보여요. 이동하는 날은 두 구간에 겹쳐 넣으면 돼요.' + (mode === 'zones' ? ' 구간마다 담당을 정하면 그 사람이 그 구간 일정을 짜요.' : '')
+          : '뼈대는 방장이 세워요.' }),
+        segBox);
       const grid = h('div', { class: 'plan-grid' });
       const ideaBox = h('div');
+      const statsPanel = h('div', { class: 'panel' }, totalBox);
       const copyBtn = h('button', { class: 'btn small', type: 'button' }, '일정표 텍스트 복사');
       const icsBtn = h('button', { class: 'btn small', type: 'button', disabled: !ev.confirmed_start, title: ev.confirmed_start ? '' : '날짜가 확정되면 쓸 수 있어요' }, '휴대폰 캘린더에 넣기');
       const copyFb = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 일정표' });
-      mount(
-        h('div', { class: 'panel' }, totalBox,
-          h('p', { class: 'hint', text: '장소를 적거나 카카오맵·네이버 지도·구글 지도의 공유 링크를 넣으면 그날 일정 옆에 지도가 떠요. 번호를 누르면 그 장소로 지도가 옮겨 가요.' })),
-        h('section', { class: 'panel' },
-          h('div', { class: 'panel-head' }, h('h2', { text: '여행 뼈대' }), h('span', { class: 'hint', text: '예: 1~3일차 서울, 3~5일차 부산' })),
-          h('p', { class: 'hint', text: '먼저 어느 날 어디에 있을지 구간을 함께 정하면, 아래 일정표가 구간별 색으로 묶여 보여요. 이동하는 날은 두 구간에 겹쳐 넣으면 돼요.' }),
-          segBox),
-        grid, ideaBox,
+      const toast = h('div', { class: 'plan-toast', role: 'status', 'aria-live': 'polite', hidden: true });
+      const root = h('div', { class: 'plan-root' }, statsPanel, modeBox, toolbar, skeletonPanel, grid, ideaBox,
         h('div', { class: 'row', style: 'justify-content:flex-end' }, icsBtn, copyBtn),
         h('p', { class: 'hint', style: 'text-align:right', text: ev.confirmed_start ? '캘린더에 넣으면 시간이 정해진 일정마다 30분 전에 알림이 와요.' : '날짜가 확정되면 일정표를 휴대폰 캘린더에 넣어 알림을 받을 수 있어요.' }),
-        copyFb);
-      let items = [], segs = [];
+        copyFb, toast);
+      mount(root);
+      const outside = e => { const v = toolbar.querySelector('.pt-view[open]'); if (v && !v.contains(e.target)) v.open = false; };
+      document.addEventListener('pointerdown', outside);
+      addCleanup(() => document.removeEventListener('pointerdown', outside));
+      let toastTimer = 0;
+      const say = t => { toast.textContent = t; toast.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.hidden = true; }, 2600); };
+
       const openForms = new Set();
-      let segFormOpen = false;
+      const openThreads = new Set();
+      const collapsed = new Set();
+      let segFormOpen = false, modeOpen = false, drag = null;
+      const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.thread form') && a.value); };
       async function load() {
-        try { [items, segs] = await Promise.all([B.list('plan_items', ev.id), B.list('plan_segments', ev.id)]); }
-        catch (e) { grid.replaceChildren(h('div', { class: 'banner err', text: '일정표를 불러오지 못했어요.' })); return; }
+        try {
+          [items, segs, comments, votes] = await Promise.all([
+            B.list('plan_items', ev.id), B.list('plan_segments', ev.id),
+            B.list('plan_comments', ev.id).catch(() => []), B.list('plan_votes', ev.id).catch(() => [])]);
+        } catch (e) { grid.replaceChildren(h('div', { class: 'banner err', text: '일정표를 불러오지 못했어요.' })); return; }
         if (!stale()) render();
       }
-      refresh = () => { if (!openForms.size && !segFormOpen) load(); };
+      refresh = async () => {
+        if (openForms.size || segFormOpen || drag || typing()) return;
+        // 방장이 방식을 바꿨으면 화면을 새로 그림
+        try { const e2 = await B.getEvent(code); if (e2 && (e2.plan_mode || 'free') !== mode) { U.route(); return; } } catch {}
+        load();
+      };
+      const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
       const sorted = arr => arr.slice().sort((a, b) => a.sort - b.sort);
       // 시간이 있으면 같은 날 일정 중 시간 순서에 맞는 자리, 없으면 맨 뒤
       function placeSort(dayIdx, time, selfId) {
-        const arr = sorted(items.filter(x => (dayIdx == null ? (x.day_index == null || x.day_index >= days) : x.day_index === dayIdx) && x.id !== selfId));
+        const arr = sorted(items.filter(x => (dayIdx == null ? dayKey(x) == null : x.day_index === dayIdx) && x.id !== selfId));
         if (!arr.length) return Date.now();
         if (!time) return arr[arr.length - 1].sort + 1000;
         const i = arr.findIndex(x => x.start_time && x.start_time.slice(0, 5) > time);
@@ -278,70 +331,167 @@
         return (arr[i - 1].sort + arr[i].sort) / 2;
       }
       async function nudge(x, dir) {
-        const arr = sorted(items.filter(y => (x.day_index == null || x.day_index >= days) ? (y.day_index == null || y.day_index >= days) : y.day_index === x.day_index));
+        const arr = sorted(items.filter(y => dayKey(y) === dayKey(x)));
         const i = arr.findIndex(y => y.id === x.id), j = i + dir;
         if (j < 0 || j >= arr.length) return;
         const other = arr[j];
+        if (!canEdit(other)) { say('다른 사람이 맡은 일정과는 자리를 바꿀 수 없어요.'); return; }
         let a = other.sort, b = x.sort;
         if (a === b) { a = x.sort + dir; }
         try {
           Object.assign(x, await B.update('plan_items', x.id, { sort: a }));
           Object.assign(other, await B.update('plan_items', other.id, { sort: b }));
           notify(); render();
-        } catch {}
+          const g = grid.parentNode.querySelector(`[data-grip="${x.id}"]`); if (g) g.focus();
+        } catch { say('순서를 바꾸지 못했어요.'); }
       }
       const segRange = sg => sg.start_day === sg.end_day ? `${sg.start_day + 1}일차` : `${sg.start_day + 1}~${sg.end_day + 1}일차`;
       const segDates = sg => (ev.confirmed_start ? ' · ' + (sg.start_day === sg.end_day ? D.short(dayDate(sg.start_day)) : `${D.short(dayDate(sg.start_day))}~${D.short(dayDate(sg.end_day))}`) : '');
       const visSegs = () => segs.filter(sg => sg.start_day < days).map(sg => ({ ...sg, end_day: Math.min(sg.end_day, days - 1) }))
         .sort((a, b) => a.start_day - b.start_day || a.end_day - b.end_day || a.sort - b.sort);
+      const ago = iso => {
+        const t = new Date(iso), s = (Date.now() - t) / 1000;
+        if (s < 60) return '방금'; if (s < 3600) return `${Math.floor(s / 60)}분 전`; if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+        return `${t.getMonth() + 1}/${t.getDate()}`;
+      };
+
+      // ═════ 계획 방식
+      function myRole() {
+        if (isOwner) return {
+          owner: '방장님이 일정을 짜면 멤버들이 일정마다 댓글로 의견을 남겨요.',
+          together: '멤버들이 올린 후보에 👍가 모이면 "확정"을 눌러 일정에 넣어 주세요. 방장님이 넣는 일정은 바로 확정돼요.',
+          zones: '아래 "여행 뼈대"에서 구간마다 담당을 정해 주세요. 담당자는 자기 구간 일정만 짤 수 있어요.',
+          free: '모두가 같이 짜는 중이에요.',
+        }[mode];
+        if (mode === 'owner') return '방장이 일정을 짜고 있어요. 일정마다 댓글로 의견을 남길 수 있어요.';
+        if (mode === 'together') return '가고 싶은 곳을 후보로 올리고, 마음에 드는 후보에 👍를 눌러 주세요. 확정은 방장이 해요.';
+        if (mode === 'zones') {
+          const mine = visSegs().filter(sg => sg.assignee === me.id);
+          return mine.length ? `내가 맡은 구간: ${mine.map(sg => `${sg.name}(${segRange(sg)})`).join(', ')} · 이 구간 일정을 짜 주세요. 다른 구간엔 댓글로 의견을 남길 수 있어요.`
+            : '아직 맡은 구간이 없어요. 방장이 구역을 나누면 여기에 보여요. 그동안 다른 일정에 댓글을 남길 수 있어요.';
+        }
+        return '누구나 뼈대부터 일정까지 만들고 고칠 수 있어요.';
+      }
+      function renderMode() {
+        const cards = Object.entries(MODES).map(([k, m], n) => h('button', {
+          type: 'button', role: 'radio', class: 'mode-card plan-mode-card', 'aria-checked': String(k === mode),
+          onclick: async () => {
+            if (k === mode) { modeOpen = false; renderMode(); return; }
+            try { await B.updateEvent(ev.id, { plan_mode: k }); ev.plan_mode = k; notify(); U.route(); }
+            catch (e) { say('방식을 바꾸지 못했어요: ' + e.message); }
+          } }, h('b', {}, h('span', { class: 'pm-no', text: String(n + 1) }), m.name), h('span', { text: m.desc })));
+        const showPicker = isOwner && (modeOpen || (!items.length && !segs.length && !ev.plan_mode_seen));
+        put(modeBox, 
+          h('div', { class: 'panel-head' },
+            h('div', {}, h('div', { class: 'eyebrow', text: '계획 방식' }),
+              h('h2', { class: 'pm-title' }, MODES[mode].name, h('span', { class: 'pm-tag', text: MODES[mode].tag }))),
+            isOwner ? h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(showPicker), onclick: () => { modeOpen = !showPicker; ev.plan_mode_seen = true; renderMode(); } }, showPicker ? '닫기' : '방식 바꾸기') : null),
+          h('p', { class: 'pm-role', text: myRole() }),
+          showPicker ? h('div', { class: 'mode-pick plan-mode-pick', role: 'radiogroup', 'aria-label': '계획 방식' }, cards) : null,
+          showPicker ? h('p', { class: 'hint', text: '언제든 바꿀 수 있어요. 바꿔도 이미 적은 일정은 그대로예요.' }) : null);
+      }
+
+      // ═════ 도구 막대: 단계 버튼, 일차 바로가기, 보기 설정
+      function renderToolbar() {
+        const stepBtns = STEPS.map(([k, label]) => h('button', {
+          type: 'button', class: 'pt-step', 'aria-pressed': String(pref.step === k),
+          onclick: () => { pref.step = k; savePref(); render(); }
+        }, label));
+        const jump = pref.step === 'skeleton' || pref.step === 'idea' ? null : h('div', { class: 'pt-days' },
+          [...Array(days).keys()].map(i => {
+            const n = items.filter(x => x.day_index === i).length;
+            return h('button', { type: 'button', class: 'pt-day' + (n ? '' : ' empty'), title: dayLabel(i), onclick: () => {
+              collapsed.delete(String(i)); render();
+              const sec = grid.querySelector(`[data-day-sec="${i}"]`);
+              if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); sec.classList.add('flash'); setTimeout(() => sec.classList.remove('flash'), 900); }
+            } }, `${i + 1}일차`, n ? h('small', { text: String(n) }) : null);
+          }));
+        const opt = (k, label) => {
+          const c = h('input', { type: 'checkbox' }); c.checked = !!pref[k];
+          c.onchange = () => { pref[k] = c.checked; savePref(); render(); };
+          return h('label', { class: 'pt-opt' }, c, label);
+        };
+        const view = h('details', { class: 'pt-view' },
+          h('summary', {}, '보기 설정'),
+          h('div', { class: 'pt-menu' },
+            opt('map', '일정 옆에 지도'), opt('details', '장소·메모·링크'), opt('cost', '비용'),
+            opt('compact', '한 줄로 간단히'), opt('hideDone', '다 한 일정 숨기기'),
+            mode === 'zones' ? opt('mine', '내 구간 말고는 흐리게') : null,
+            h('div', { class: 'pt-menu-row' },
+              h('button', { type: 'button', class: 'btn small ghost', onclick: () => { collapsed.clear(); render(); } }, '모두 펼치기'),
+              h('button', { type: 'button', class: 'btn small ghost', onclick: () => { for (let i = 0; i < days; i++) collapsed.add(String(i)); render(); } }, '모두 접기'))));
+        const wasOpen = toolbar.querySelector('.pt-view') && toolbar.querySelector('.pt-view').open;
+        if (wasOpen) view.open = true;
+        put(toolbar, h('div', { class: 'pt-top' }, h('div', { class: 'pt-steps' }, stepBtns), view), jump);
+      }
+
       function render() {
-        const total = items.reduce((s, x) => s + (x.cost || 0), 0);
+        U.tip.hide();
+        const total = items.reduce((s, x) => s + (statusOf(x) === 'set' ? x.cost || 0 : 0), 0);
         const done = items.filter(x => x.done).length;
+        const props = items.filter(x => statusOf(x) === 'proposal').length;
         totalBox.replaceChildren(
-          h('div', {}, h('div', { class: 'eyebrow', text: '일정표' }), h('h2', { text: `${D.nightsLabel(days)} · 일정 ${items.length}개` })),
+          h('div', {}, h('div', { class: 'eyebrow', text: '일정표' }), h('h2', { text: `${D.nightsLabel(days)} · 일정 ${items.length - props}개` + (props ? ` · 후보 ${props}개` : '') })),
           h('div', { class: 'stats' },
             h('span', {}, '예상 비용 ', h('b', { text: won(total) })),
             members.length > 1 ? h('span', {}, '1인당 ', h('b', { text: won(Math.round(total / members.length)) })) : null,
             h('span', {}, '완료 ', h('b', { text: `${done}/${items.length}` }))));
+        renderMode();
+        renderToolbar();
         renderSegEditor();
+        const st = pref.step;
+        root.classList.toggle('plan-compact', !!pref.compact || st === 'skeleton');
+        root.classList.toggle('no-cost', !pref.cost);
+        root.classList.toggle('no-details', !pref.details);
+        skeletonPanel.hidden = !(st === 'all' || st === 'skeleton');
+        grid.hidden = st === 'idea';
+        ideaBox.hidden = !(st === 'all' || st === 'idea' || st === 'vote');
         // 일차 + 구간 띠
         const vs = visSegs();
         const startsAt = new Set(vs.map(sg => sg.start_day));
         const kids = [];
         vs.forEach((sg, k) => {
-          // 같은 날 시작하는 구간이 여럿이면 이름표를 옆으로 비켜 놓음
           const sameStartBefore = vs.slice(0, k).filter(x => x.start_day === sg.start_day).length;
-          // 앞 구간과 겹치는 이동일: 앞 구간 색에서 이 구간 색으로 자연스럽게 넘어가게
           const prev = vs.slice(0, k).reverse().find(x => x.start_day < sg.start_day && x.end_day >= sg.start_day);
           const bandStyle = `grid-row:${sg.start_day + 1} / ${sg.end_day + 2}` + (prev ? `;--sc-prev:${SEG_VAR[prev.color]}` : '');
           kids.push(h('div', { class: `seg-band seg-${sg.color}` + (prev ? ' after' : ''), style: bandStyle },
             h('span', { class: 'seg-label', style: sameStartBefore ? `left:${12 + sameStartBefore * 140}px` : null },
-              h('i', { class: 'seg-dot' }), h('b', { text: sg.name }), h('span', { text: segRange(sg) + segDates(sg) }))));
+              h('i', { class: 'seg-dot' }), h('b', { text: sg.name }), h('span', { text: segRange(sg) + segDates(sg) }),
+              sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null)));
         });
         for (let i = 0; i < days; i++) {
           const here = vs.filter(sg => sg.start_day <= i && sg.end_day >= i);
-          const sec = daySection(i, sorted(items.filter(x => x.day_index === i)), here);
+          const sec = daySection(i, dayItems(i), here);
           sec.style.gridRow = String(i + 1);
           if (startsAt.has(i)) sec.classList.add('seg-start');
           if (here.length) sec.classList.add('in-seg');
+          if (pref.mine && mode === 'zones' && !isOwner && !here.some(sg => sg.assignee === me.id)) sec.classList.add('dim');
           kids.push(sec);
         }
         grid.replaceChildren(...kids);
-        ideaBox.replaceChildren(daySection(null, sorted(items.filter(x => x.day_index == null || x.day_index >= days)), []));
+        ideaBox.replaceChildren(daySection(null, dayItems(null), []));
       }
+      function dayItems(i) {
+        let arr = items.filter(x => dayKey(x) === i);
+        if (pref.hideDone) arr = arr.filter(x => !x.done);
+        if (pref.step === 'vote') return arr.filter(x => statusOf(x) === 'proposal').sort((a, b) => votesOf(b).length - votesOf(a).length || a.sort - b.sort);
+        return sorted(arr);
+      }
+
       function renderSegEditor() {
         const chips = segs.slice().sort((a, b) => a.start_day - b.start_day).map(sg => {
-          const canDel = isOwner || sg.created_by === me.id;
+          const canDel = isOwner || (canSkeleton && sg.created_by === me.id);
           return h('div', { class: `seg-chip seg-${sg.color}` + (sg.start_day >= days ? ' out' : '') },
             h('i', { class: 'seg-dot' }), h('b', { text: sg.name }), h('span', { text: segRange(sg) + segDates(sg) }),
-            h('button', { type: 'button', class: 'btn small ghost', onclick: () => openSegForm(sg) }, '수정'),
+            sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : (mode === 'zones' ? h('span', { class: 'seg-who none', text: '담당 없음' }) : null),
+            canSkeleton ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => openSegForm(sg) }, '수정') : null,
             canDel ? h('button', { type: 'button', class: 'btn small ghost', 'aria-label': `${sg.name} 구간 삭제`, onclick: async () => {
-              try { await B.remove('plan_segments', sg.id); segs = segs.filter(x => x.id !== sg.id); notify(); render(); } catch {}
+              try { await B.remove('plan_segments', sg.id); segs = segs.filter(x => x.id !== sg.id); notify(); render(); } catch { say('구간을 지우지 못했어요.'); }
             } }, '✕') : null);
         });
-        segBox.replaceChildren(
+        put(segBox,
           h('div', { class: 'seg-chips' }, chips.length ? chips : h('span', { class: 'hint', text: '아직 구간이 없어요.' })),
-          h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openSegForm(null) }, '+ 구간 추가')));
+          canSkeleton ? h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openSegForm(null) }, '+ 구간 추가')) : null);
       }
       function openSegForm(sg) {
         segFormOpen = true;
@@ -352,6 +502,8 @@
         const opt = sel => [...Array(days).keys()].map(d => { const o = h('option', { value: String(d), text: dayLabel(d) }); if (d === sel) o.selected = true; return o; });
         const from = h('select', {}, opt(sg ? Math.min(sg.start_day, days - 1) : Math.max(0, Math.min(lastEnd, days - 1))));
         const to = h('select', {}, opt(sg ? Math.min(sg.end_day, days - 1) : Math.min(days - 1, Math.max(0, lastEnd) + 2)));
+        const who = h('select', {}, h('option', { value: '', text: '담당 없음' }), members.map(m => h('option', { value: m.user_id, text: m.display_name })));
+        who.value = sg && sg.assignee ? sg.assignee : '';
         const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': '구간 색' });
         const drawSw = () => sw.replaceChildren(...Object.entries(SEG_COLORS).map(([k, v]) => h('button', {
           type: 'button', role: 'radio', class: `swatch seg-${k}`, 'aria-checked': String(color === k), 'aria-label': v, title: v,
@@ -365,7 +517,8 @@
           h('div', { class: 'grid-form' },
             h('label', { class: 'f wide' }, '구간 이름', nm),
             h('label', { class: 'f' }, '시작', from),
-            h('label', { class: 'f' }, '끝', to)),
+            h('label', { class: 'f' }, '끝', to),
+            mode === 'zones' || (sg && sg.assignee) ? h('label', { class: 'f wide' }, '이 구간 담당', who) : null),
           h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '색' }), sw),
           err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소')));
         f.addEventListener('submit', async e => {
@@ -377,6 +530,7 @@
           save.disabled = true;
           try {
             const row = { name, start_day: sd, end_day: ed, color };
+            if (mode === 'zones' || (sg && sg.assignee)) row.assignee = who.value || null;
             if (sg) Object.assign(sg, await B.update('plan_segments', sg.id, row));
             else segs.push(await B.insert('plan_segments', { ...row, event_id: ev.id, sort: Date.now() }));
             notify(); close();
@@ -385,21 +539,28 @@
         segBox.replaceChildren(f);
         setTimeout(() => nm.focus(), 0);
       }
+
+      // ═════ 일차 한 칸 (일정 목록 + 지도)
       const mapSel = new Map(); // 일차마다 지금 지도에 띄운 일정
       function daySection(i, arr, here) {
-        const places = arr.map(x => x.place).filter(Boolean);
-        const cost = arr.reduce((s, x) => s + (x.cost || 0), 0);
-        const addBox = h('div');
-        const addBtn = h('button', { class: 'btn small', type: 'button', onclick: () => { addBox.replaceChildren(itemForm(null, i, addBox)); addBtn.hidden = true; } }, '+ 일정 추가');
-        addBox.addEventListener('formclosed', () => { addBtn.hidden = false; });
-        const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
-        // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
         const key = i == null ? 'idea' : String(i);
-        const pins = arr.map(x => ({ x, t: mapTarget(x) })).filter(p => p.t);
+        const isCollapsed = collapsed.has(key);
+        const places = arr.filter(x => statusOf(x) === 'set').map(x => x.place).filter(Boolean);
+        const cost = arr.reduce((s, x) => s + (statusOf(x) === 'set' ? x.cost || 0 : 0), 0);
+        const addBox = h('div');
+        const allowed = canAddTo(i);
+        const addLabel = mode === 'together' && !isOwner ? '+ 후보 올리기' : '+ 일정 추가';
+        const addBtn = allowed && pref.step !== 'skeleton' ? h('button', { class: 'btn small', type: 'button', onclick: () => { addBox.replaceChildren(itemForm(null, i, addBox)); addBtn.hidden = true; } }, addLabel) : null;
+        if (addBtn) addBox.addEventListener('formclosed', () => { addBtn.hidden = false; });
+        const zone = zoneSegs(i);
+        const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
+        const whoTag = mode === 'zones' && i != null ? h('span', { class: 'zone-tag' + (zone.some(sg => sg.assignee === me.id) ? ' me' : ''), text: zone.length ? '담당 ' + [...new Set(zone.map(sg => memberName(sg.assignee)))].join(', ') : '담당 없음' }) : null;
+        // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
+        const pins = pref.map && pref.step !== 'skeleton' ? arr.map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
         const pinNo = new Map(pins.map((p, k) => [p.x.id, k + 1]));
-        const list = h('ol', { class: 'items' });
+        const list = h('ol', { class: 'items', 'data-day': key });
         let mapBox = null, show = null;
-        if (pins.length) {
+        if (pins.length && !isCollapsed) {
           const frame = h('iframe', { class: 'map-iframe', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true });
           const tabs = h('div', { class: 'map-tabs', role: 'tablist', 'aria-label': (i == null ? '보관함' : dayLabel(i)) + ' 장소' },
             pins.map((p, k) => h('button', { type: 'button', role: 'tab', class: 'map-tab', 'data-id': String(p.x.id), title: p.t.q, onclick: () => show(p.x.id, true) },
@@ -419,6 +580,7 @@
                 h('b', { class: 'pin-no cat-' + x.category, text: String(n) }),
                 x.start_time ? h('span', { class: 'time', text: x.start_time.slice(0, 5) }) : null,
                 h('span', { class: 'cat cat-' + x.category, text: CATS[x.category] || '기타' }),
+                statusOf(x) === 'proposal' ? h('span', { class: 'prop-tag', text: '후보' }) : null,
                 h('b', { class: 'mc-title', text: x.title })),
               h('div', { class: 'mc-place', text: x.place || p.t.q }),
               (x.cost || x.memo) ? h('div', { class: 'mc-meta' },
@@ -436,76 +598,245 @@
           mapBox = h('aside', { class: 'day-map' }, tabs, h('div', { class: 'map-frame' }, frame), card);
         }
         list.append(...arr.map(x => itemRow(x, pinNo.get(x.id), show)));
+        const emptyText = pref.step === 'vote' ? '아직 올라온 후보가 없어요.'
+          : i == null ? '가 보고 싶은 곳, 먹고 싶은 것을 적어 두세요.' : '아직 일정이 없어요.';
+        const lockHint = !allowed && pref.step !== 'skeleton' ? h('p', { class: 'hint lock', text:
+          mode === 'owner' ? '방장이 짜는 일정이에요. 일정마다 댓글로 의견을 남겨 주세요.'
+          : zone.length ? `${[...new Set(zone.map(sg => memberName(sg.assignee)))].join(', ')}님이 맡은 구간이에요. 댓글로 의견을 남길 수 있어요.`
+          : '아직 담당이 없는 날이에요. 방장이 구역을 나누면 담당자가 짜요.' }) : null;
         const main = h('div', { class: 'day-main' },
-          arr.length ? list : h('p', { class: 'hint', text: i == null ? '가 보고 싶은 곳, 먹고 싶은 것을 적어 두세요.' : '아직 일정이 없어요.' }),
+          list, arr.length ? null : h('p', { class: 'hint empty-hint', text: emptyText }),
+          lockHint,
           h('div', { class: 'row' }, addBtn,
-            places.length >= 2 ? h('a', { class: 'btn small ghost', href: routeUrl(places.slice(0, 10)), target: '_blank', rel: 'noopener noreferrer', title: '구글 지도에서 순서대로 길찾기' }, '하루 동선 길찾기') : null),
+            places.length >= 2 && pref.step !== 'skeleton' ? h('a', { class: 'btn small ghost', href: routeUrl(places.slice(0, 10)), target: '_blank', rel: 'noopener noreferrer', title: '구글 지도에서 순서대로 길찾기' }, '하루 동선 길찾기') : null),
           addBox);
         if (show) show(mapSel.get(key));
-        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') },
+        const nItems = arr.length;
+        const toggle = h('button', { type: 'button', class: 'btn small ghost fold', 'aria-expanded': String(!isCollapsed), title: isCollapsed ? '펼치기' : '접기',
+          onclick: () => { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); render(); } }, isCollapsed ? `펼치기 (${nItems})` : '접기');
+        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : ''), 'data-day-sec': key },
           h('div', { class: 'panel-head' },
-            h('div', { class: 'row', style: 'gap:8px' }, h('h3', { text: i == null ? '아이디어 보관함' : dayLabel(i) }), tags),
-            h('span', { class: 'hint', text: i == null ? '날짜를 정하지 않은 후보들' : (cost ? won(cost) : '') })),
-          h('div', { class: 'day-body' }, main, mapBox));
+            h('div', { class: 'row', style: 'gap:8px' }, h('h3', { text: i == null ? '아이디어 보관함' : dayLabel(i) }), tags, whoTag),
+            h('div', { class: 'row', style: 'gap:6px' },
+              h('span', { class: 'hint day-cost', text: i == null ? '날짜를 정하지 않은 후보들' : (cost ? won(cost) : '') }), toggle)),
+          isCollapsed ? null : h('div', { class: 'day-body' }, main, mapBox));
       }
+
+      // ═════ 일정 한 줄
       function itemRow(x, n, show) {
-        const row = h('li', { class: 'item' + (x.done ? ' done' : ''), 'data-id': String(x.id) });
-        const cb = h('input', { type: 'checkbox', class: 'req', 'aria-label': '완료 표시' }); cb.checked = x.done;
-        cb.onchange = async () => { try { await B.update('plan_items', x.id, { done: cb.checked }); x.done = cb.checked; notify(); render(); } catch { cb.checked = !cb.checked; } };
-        const canDel = isOwner || x.created_by === me.id;
+        const editable = canEdit(x);
+        const prop = statusOf(x) === 'proposal';
+        const row = h('li', { class: 'item' + (x.done ? ' done' : '') + (prop ? ' proposal' : '') + (editable ? '' : ' locked'), 'data-id': String(x.id) });
+        const draggable = editable && pref.step !== 'vote' && pref.step !== 'skeleton';
+        const grip = draggable ? h('button', { type: 'button', class: 'grip', 'data-grip': String(x.id), 'aria-label': `${x.title} 옮기기 (위아래 화살표로 순서 바꾸기)`, title: '끌어서 옮기기' }) : null;
+        if (grip) {
+          grip.addEventListener('pointerdown', e => startDrag(e, x, row, grip));
+          grip.addEventListener('keydown', e => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudge(x, e.key === 'ArrowUp' ? -1 : 1); }
+          });
+        }
+        let cb = null;
+        if (editable && !prop) {
+          cb = h('input', { type: 'checkbox', class: 'req', 'aria-label': '완료 표시' }); cb.checked = x.done;
+          cb.onchange = async () => { try { await B.update('plan_items', x.id, { done: cb.checked }); x.done = cb.checked; notify(); render(); } catch { cb.checked = !cb.checked; say('바꾸지 못했어요.'); } };
+        }
         let armed = false;
-        const del = canDel ? h('button', { class: 'btn small ghost danger', type: 'button' }, '삭제') : null;
+        const del = canDelete(x) ? h('button', { class: 'btn small ghost danger', type: 'button' }, '삭제') : null;
         if (del) del.onclick = async () => {
           if (!armed) { armed = true; del.textContent = '정말 삭제?'; setTimeout(() => { armed = false; del.textContent = '삭제'; }, 3000); return; }
           try { await B.remove('plan_items', x.id); items = items.filter(y => y.id !== x.id); notify(); render(); } catch (e) { del.textContent = '삭제 실패'; }
         };
-        const move = h('select', { class: 'mini', 'aria-label': '다른 날로 옮기기' },
+        const move = editable ? h('select', { class: 'mini', 'aria-label': '다른 날로 옮기기' },
           h('option', { value: '', text: '옮기기…' }),
-          [...Array(days).keys()].map(d => h('option', { value: String(d), text: `${d + 1}일차` })),
-          h('option', { value: 'idea', text: '보관함' }));
-        move.onchange = async () => {
+          [...Array(days).keys()].filter(d => canAddTo(d)).map(d => h('option', { value: String(d), text: `${d + 1}일차` })),
+          h('option', { value: 'idea', text: '보관함' })) : null;
+        if (move) move.onchange = async () => {
           if (!move.value) return;
           const di = move.value === 'idea' ? null : parseInt(move.value, 10);
-          try { const u = await B.update('plan_items', x.id, { day_index: di, sort: placeSort(di, x.start_time && x.start_time.slice(0, 5), x.id) }); Object.assign(x, u); notify(); render(); } catch { move.value = ''; }
+          try { const u = await B.update('plan_items', x.id, { day_index: di, sort: placeSort(di, x.start_time && x.start_time.slice(0, 5), x.id) }); Object.assign(x, u); notify(); render(); }
+          catch { move.value = ''; say('그 날로는 옮길 수 없어요.'); }
         };
         const editBox = h('div');
-        const edit = h('button', { class: 'btn small ghost', type: 'button', onclick: () => { editBox.replaceChildren(itemForm(x, x.day_index, editBox)); } }, '수정');
+        const edit = editable ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { editBox.replaceChildren(itemForm(x, x.day_index, editBox)); } }, '수정') : null;
+        // 좋아요(다같이 정해요의 후보)
+        const vs = votesOf(x), mine = vs.find(v => v.user_id === me.id);
+        const vote = mode === 'together' && (prop || vs.length) ? h('button', {
+          type: 'button', class: 'vote' + (mine ? ' on' : ''), 'aria-pressed': String(!!mine),
+          title: vs.length ? '👍 ' + vs.map(v => memberName(v.user_id)).join(', ') : '좋아요를 눌러 주세요',
+          onclick: async () => {
+            try {
+              if (mine) { await B.remove('plan_votes', mine.id); votes = votes.filter(v => v.id !== mine.id); }
+              else votes.push(await B.insert('plan_votes', { event_id: ev.id, item_id: x.id, user_id: me.id }));
+              notify(); render();
+            } catch { say('좋아요를 누르지 못했어요.'); }
+          } }, '👍 ', h('b', { text: String(vs.length) })) : null;
+        const confirm = isOwner && mode === 'together' ? h('button', { type: 'button', class: 'btn small ' + (prop ? 'primary' : 'ghost'), onclick: async () => {
+          try { Object.assign(x, await B.update('plan_items', x.id, { status: prop ? 'set' : 'proposal' })); notify(); render(); say(prop ? '일정에 확정했어요.' : '후보로 돌렸어요.'); } catch { say('바꾸지 못했어요.'); }
+        } }, prop ? '확정하기' : '후보로') : null;
+        const cs = commentsOf(x);
+        const threadOpen = openThreads.has(x.id);
+        const talk = h('button', { type: 'button', class: 'btn small ghost talk' + (cs.length ? ' has' : ''), 'aria-expanded': String(threadOpen),
+          onclick: () => { if (openThreads.has(x.id)) openThreads.delete(x.id); else openThreads.add(x.id); render();
+            const inp = grid.parentNode.querySelector(`[data-thread="${x.id}"] input`); if (inp && openThreads.has(x.id)) inp.focus(); } },
+          '💬 ', cs.length ? `댓글 ${cs.length}` : '댓글');
         const link = safeUrl(x.link), linkInfo = link ? mapLinkInfo(link) : null;
-        row.append(
-          h('div', { class: 'item-main' }, cb,
+        const byName = (mode !== 'free' && x.created_by) ? memberName(x.created_by) : '';
+        row.append(...[
+          h('div', { class: 'item-main' }, grip || h('span', { class: 'grip-sp' }), cb || h('span', { class: 'cb-sp' }),
             h('div', { class: 'item-body' },
               h('div', { class: 'item-title' },
                 n ? h('button', { type: 'button', class: 'pin-no cat-' + x.category, text: String(n), title: '지도에서 보기', 'aria-label': `${n}번 지도에서 보기`, onclick: () => show(x.id, true) }) : null,
                 x.start_time ? h('span', { class: 'time', text: x.start_time.slice(0, 5) }) : null,
                 h('span', { class: 'cat cat-' + x.category, text: CATS[x.category] || '기타' }),
-                h('b', { text: x.title })),
+                prop ? h('span', { class: 'prop-tag', text: '후보' }) : null,
+                h('b', { class: 'it-title', text: x.title }),
+                x.cost ? h('span', { class: 'it-cost', text: won(x.cost) }) : null),
               x.place ? h('div', { class: 'item-place' }, h('span', { class: 'pl-name', text: x.place }), mapBtns(x.place)) : null,
-              (x.cost || x.memo || link) ? h('div', { class: 'item-meta' },
-                x.cost ? h('span', { text: won(x.cost) }) : null,
+              (x.memo || link || byName) ? h('div', { class: 'item-meta' },
                 x.memo ? h('span', { class: 'memo', text: x.memo }) : null,
                 link ? (linkInfo
                   ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow', class: `maplink own mk-${linkInfo.kind}` }, h('i'), `${MAPS[linkInfo.kind].label} 링크`)
-                  : h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, '참고 링크')) : null) : null),
-            h('div', { class: 'item-actions' },
-              h('button', { class: 'btn small ghost', type: 'button', 'aria-label': '위로', title: '위로', onclick: () => nudge(x, -1) }, '▲'),
-              h('button', { class: 'btn small ghost', type: 'button', 'aria-label': '아래로', title: '아래로', onclick: () => nudge(x, 1) }, '▼'),
-              edit, move, del)),
-          editBox);
+                  : h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, '참고 링크')) : null,
+                byName ? h('span', { class: 'by', text: `${byName} ${prop ? '올림' : '작성'}` }) : null) : null),
+            h('div', { class: 'item-actions' }, vote, confirm, talk, edit, move, del)),
+          threadOpen ? thread(x, cs) : null,
+          editBox].filter(Boolean));
         return row;
       }
+
+      // ═════ 댓글
+      function thread(x, cs) {
+        const inp = h('input', { type: 'text', maxlength: '500', placeholder: mode === 'together' ? '의견이나 다른 후보 링크를 남겨 주세요' : '의견을 남겨 주세요', 'aria-label': '댓글' });
+        const send = h('button', { class: 'btn small primary', type: 'submit' }, '등록');
+        const f = h('form', { class: 'row', novalidate: true }, inp, send);
+        f.addEventListener('submit', async e => {
+          e.preventDefault();
+          const body = inp.value.trim(); if (!body) return;
+          send.disabled = true;
+          try { comments.push(await B.insert('plan_comments', { event_id: ev.id, item_id: x.id, body })); inp.value = ''; notify(); render(); }
+          catch (ex) { send.disabled = false; say('댓글을 남기지 못했어요.'); }
+        });
+        return h('div', { class: 'thread', 'data-thread': String(x.id) },
+          cs.length ? h('ul', { class: 'cmts' }, cs.map(c => {
+            const mineC = c.created_by === me.id;
+            return h('li', { class: 'cmt' + (mineC ? ' mine' : '') },
+              h('div', { class: 'cmt-head' }, h('b', { text: memberName(c.created_by) }), h('span', { class: 'ago', text: ago(c.created_at) }),
+                (mineC || isOwner) ? h('button', { type: 'button', class: 'linkbtn', 'aria-label': '댓글 삭제', onclick: async () => {
+                  try { await B.remove('plan_comments', c.id); comments = comments.filter(y => y.id !== c.id); notify(); render(); } catch { say('지우지 못했어요.'); }
+                } }, '삭제') : null),
+              h('p', { class: 'cmt-body' }, linkify(c.body)));
+          })) : h('p', { class: 'hint', text: '첫 댓글을 남겨 보세요.' }),
+          f);
+      }
+      // 댓글 속 주소는 눌러서 열 수 있게 (지도 링크면 이름표를 붙임)
+      function linkify(text) {
+        const out = []; let last = 0;
+        text.replace(/https?:\/\/[^\s<>"']+/g, (m, idx) => {
+          out.push(text.slice(last, idx));
+          const info = mapLinkInfo(m);
+          out.push(info ? h('a', { href: m, target: '_blank', rel: 'noopener noreferrer nofollow', class: `maplink own mk-${info.kind}` }, h('i'), MAPS[info.kind].label)
+            : h('a', { href: m, target: '_blank', rel: 'noopener noreferrer nofollow', text: m.length > 40 ? m.slice(0, 40) + '…' : m }));
+          last = idx + m.length; return m;
+        });
+        out.push(text.slice(last));
+        return out;
+      }
+
+      // ═════ 끌어서 옮기기 (마우스·터치 공통)
+      function startDrag(e, x, li, grip) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        const r = li.getBoundingClientRect();
+        const ghost = li.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        Object.assign(ghost.style, { width: r.width + 'px', left: r.left + 'px', top: r.top + 'px' });
+        const ph = h('li', { class: 'drop-ph', style: `height:${r.height}px` });
+        li.after(ph); li.classList.add('dragging');
+        document.body.append(ghost); document.body.classList.add('plan-dragging');
+        const idOf = el => (el && el.dataset ? el.dataset.id : null);
+        const from = { day: dayKey(x), prev: idOf(li.previousElementSibling), next: idOf(li.nextElementSibling) };
+        drag = { x, li, ph, ghost, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, list: li.parentNode, raf: 0 };
+        try { grip.setPointerCapture(e.pointerId); } catch {}
+        const place = () => {
+          const d = drag; if (!d) return;
+          d.ghost.style.transform = `translate(${d.cx - d.sx}px, ${d.cy - d.sy}px) rotate(1deg)`;
+          const el = document.elementFromPoint(d.cx, d.cy);
+          const target = el && el.closest('.items[data-day]');
+          document.querySelectorAll('.items.drop-on, .items.drop-no').forEach(l => l.classList.remove('drop-on', 'drop-no'));
+          if (!target) return;
+          const tday = target.dataset.day === 'idea' ? null : parseInt(target.dataset.day, 10);
+          if (!canAddTo(tday)) { target.classList.add('drop-no'); return; }
+          target.classList.add('drop-on');
+          const sibs = [...target.children].filter(c => c.classList.contains('item') && c !== d.li);
+          const before = sibs.find(c => { const b = c.getBoundingClientRect(); return d.cy < b.top + b.height / 2; });
+          if (before) { if (before.previousElementSibling !== d.ph) target.insertBefore(d.ph, before); }
+          else if (target.lastElementChild !== d.ph) target.append(d.ph);
+          d.list = target;
+        };
+        const tick = () => {
+          if (!drag) return;
+          const edge = 70;
+          if (drag.cy < edge) window.scrollBy(0, -Math.ceil((edge - drag.cy) / 4));
+          else if (drag.cy > innerHeight - edge) window.scrollBy(0, Math.ceil((drag.cy - innerHeight + edge) / 4));
+          place();
+          drag.raf = requestAnimationFrame(tick);
+        };
+        drag.raf = requestAnimationFrame(tick);
+        const move = ev2 => { if (!drag) return; drag.cx = ev2.clientX; drag.cy = ev2.clientY; };
+        const finish = async ok => {
+          const d = drag; if (!d) return;
+          cancelAnimationFrame(d.raf);
+          grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', cancel);
+          window.removeEventListener('keydown', esc, true);
+          document.querySelectorAll('.items.drop-on, .items.drop-no').forEach(l => l.classList.remove('drop-on', 'drop-no'));
+          d.ghost.remove(); document.body.classList.remove('plan-dragging');
+          const list = d.ph.parentNode;
+          const prev = d.ph.previousElementSibling, next = d.ph.nextElementSibling;
+          d.ph.remove(); d.li.classList.remove('dragging');
+          drag = null;
+          if (!ok || !list || !list.dataset || !list.dataset.day) return;
+          const tday = list.dataset.day === 'idea' ? null : parseInt(list.dataset.day, 10);
+          const near = el => (el && el.classList.contains('item') && el !== d.li ? items.find(y => String(y.id) === el.dataset.id) : null);
+          const p = near(prev && prev === d.li ? prev.previousElementSibling : prev), nx = near(next && next === d.li ? next.nextElementSibling : next);
+          if (tday === from.day && (p ? String(p.id) : null) === from.prev && (nx ? String(nx.id) : null) === from.next) return; // 제자리
+          let sort;
+          if (p && nx) sort = (p.sort + nx.sort) / 2;
+          else if (p) sort = p.sort + 1000;
+          else if (nx) sort = nx.sort - 1000;
+          else sort = Date.now();
+          if (tday === dayKey(x) && Math.abs(sort - x.sort) < 1e-9) return;
+          const before = { day_index: x.day_index, sort: x.sort };
+          Object.assign(x, { day_index: tday, sort });
+          render();
+          try { Object.assign(x, await B.update('plan_items', x.id, { day_index: tday, sort })); notify(); }
+          catch { Object.assign(x, before); render(); say('그 자리로는 옮길 수 없어요.'); }
+        };
+        const up = () => finish(true);
+        const cancel = () => finish(false);
+        const esc = k => { if (k.key === 'Escape') { k.preventDefault(); finish(false); } };
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', up);
+        grip.addEventListener('pointercancel', cancel);
+        window.addEventListener('keydown', esc, true);
+      }
+
+      // ═════ 일정 입력 폼
       function itemForm(x, dayIdx, holder) {
-        const ttl = h('input', { type: 'text', maxlength: '80', placeholder: '예: 성산일출봉 올라가기', value: x ? x.title : '' });
+        const asProposal = mode === 'together' && !isOwner;
+        const ttl = h('input', { type: 'text', maxlength: '80', placeholder: asProposal ? '예: 흑돼지 맛집 후보' : '예: 성산일출봉 올라가기', value: x ? x.title : '' });
         const tm = h('input', { type: 'time', value: x && x.start_time ? x.start_time.slice(0, 5) : '' });
         const cat = h('select', {}, Object.entries(CATS).map(([k, v]) => h('option', { value: k, text: v })));
         cat.value = x ? x.category : 'sight';
         const pl = h('input', { type: 'text', maxlength: '120', placeholder: '장소 (예: 성산일출봉, 서울역)', value: x ? x.place : '' });
         const cs = h('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric', placeholder: '0', value: x && x.cost ? String(x.cost) : '' });
-        const mm = h('input', { type: 'text', maxlength: '500', placeholder: '메모 (예약 번호, 준비물 등)', value: x ? x.memo : '' });
+        const mm = h('input', { type: 'text', maxlength: '500', placeholder: '메모 (예약 번호, 추천 이유 등)', value: x ? x.memo : '' });
         const lk = h('input', { type: 'url', maxlength: '500', placeholder: '지도 공유 링크나 예약·참고 링크 (선택)', value: x ? x.link : '' });
+        const propBox = isOwner && mode === 'together' && !x ? h('input', { type: 'checkbox' }) : null;
         const err = h('p', { class: 'err-text', hidden: true });
-        const save = h('button', { class: 'btn primary small', type: 'submit' }, x ? '저장' : '추가');
+        const save = h('button', { class: 'btn primary small', type: 'submit' }, x ? '저장' : (asProposal ? '후보로 올리기' : '추가'));
         const close = () => { openForms.delete(f); holder.replaceChildren(); holder.dispatchEvent(new Event('formclosed')); };
         const f = h('form', { class: 'item-form', novalidate: true },
+          asProposal && !x ? h('p', { class: 'hint', text: '후보로 올라가요. 다른 멤버들이 👍를 누르고, 방장이 확정하면 일정에 들어가요.' }) : null,
           h('div', { class: 'grid-form' },
             h('label', { class: 'f wide' }, '할 일', ttl),
             h('label', { class: 'f' }, '시간', tm),
@@ -514,7 +845,8 @@
             h('label', { class: 'f' }, '비용(원)', cs),
             h('label', { class: 'f wide' }, '메모', mm),
             h('label', { class: 'f wide' }, '링크', lk),
-            h('p', { class: 'hint wide', text: '카카오맵·네이버 지도·구글 지도 앱에서 "공유 → 링크 복사"한 주소를 넣으면 일정 옆 지도에 그 장소가 떠요.' })),
+            h('p', { class: 'hint wide', text: '카카오맵·네이버 지도·구글 지도 앱에서 "공유 → 링크 복사"한 주소를 넣으면 일정 옆 지도에 그 장소가 떠요.' }),
+            propBox ? h('label', { class: 'f wide check-line' }, propBox, '후보로 올려서 멤버들 👍 받아 보기') : null),
           err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소')));
         openForms.add(f);
         f.addEventListener('submit', async e => {
@@ -528,14 +860,18 @@
           save.disabled = true;
           try {
             const timeChanged = x && (x.start_time || '').slice(0, 5) !== (row.start_time || '');
-            if (x) Object.assign(x, await B.update('plan_items', x.id, timeChanged ? { ...row, sort: placeSort(x.day_index, row.start_time, x.id) } : row));
-            else items.push(await B.insert('plan_items', { ...row, event_id: ev.id, day_index: dayIdx, sort: placeSort(dayIdx, row.start_time) }));
+            if (x) Object.assign(x, await B.update('plan_items', x.id, timeChanged ? { ...row, sort: placeSort(dayKey(x), row.start_time, x.id) } : row));
+            else {
+              const extra = mode === 'together' && (asProposal || (propBox && propBox.checked)) ? { status: 'proposal' } : {};
+              items.push(await B.insert('plan_items', { ...row, ...extra, event_id: ev.id, day_index: dayIdx, sort: placeSort(dayIdx, row.start_time) }));
+            }
             notify(); openForms.delete(f); render();
           } catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; save.disabled = false; }
         });
         setTimeout(() => ttl.focus(), 0);
         return f;
       }
+      const confirmedItems = () => items.filter(y => statusOf(y) === 'set');
       icsBtn.onclick = () => {
         if (!ev.confirmed_start) return;
         const esc = t => String(t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
@@ -547,7 +883,7 @@
           L.push('BEGIN:VEVENT', `UID:seg-${sg.id}@jinjja-jeonghae`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${ymd(dayDate(sg.start_day))}`, `DTEND;VALUE=DATE:${ymd(D.addDays(dayDate(sg.end_day), 1))}`,
             `SUMMARY:${esc('📍 ' + sg.name + ' · ' + ev.title)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
         }
-        for (const x of items.filter(y => y.day_index != null && y.day_index < days)) {
+        for (const x of confirmedItems().filter(y => y.day_index != null && y.day_index < days)) {
           const date = dayDate(x.day_index);
           L.push('BEGIN:VEVENT', `UID:item-${x.id}@jinjja-jeonghae`, `DTSTAMP:${stamp}`);
           if (x.start_time) {
@@ -574,12 +910,12 @@
         const lines = [`[${ev.title}] 일정표 (${D.tripSummary(ev).label})`];
         const vs = visSegs();
         for (let i = 0; i < days; i++) {
-          vs.filter(sg => sg.start_day === i).forEach(sg => lines.push('', `◆ ${sg.name} (${segRange(sg)}${segDates(sg)})`));
+          vs.filter(sg => sg.start_day === i).forEach(sg => lines.push('', `◆ ${sg.name} (${segRange(sg)}${segDates(sg)})` + (sg.assignee ? ` · 담당 ${memberName(sg.assignee)}` : '')));
           const arr = sorted(items.filter(x => x.day_index === i)); if (!arr.length) continue;
           lines.push('', `■ ${dayLabel(i)}`);
-          arr.forEach(x => lines.push(`- ${x.start_time ? x.start_time.slice(0, 5) + ' ' : ''}${x.title}${x.place ? ' @' + x.place : ''}${x.cost ? ' (' + won(x.cost) + ')' : ''}`));
+          arr.forEach(x => lines.push(`- ${statusOf(x) === 'proposal' ? '(후보) ' : ''}${x.start_time ? x.start_time.slice(0, 5) + ' ' : ''}${x.title}${x.place ? ' @' + x.place : ''}${x.cost ? ' (' + won(x.cost) + ')' : ''}`));
         }
-        lines.push('', `예상 비용 합계: ${won(items.reduce((s, x) => s + (x.cost || 0), 0))}`, shareUrl(code));
+        lines.push('', `예상 비용 합계: ${won(confirmedItems().reduce((s, x) => s + (x.cost || 0), 0))}`, shareUrl(code));
         copyText(lines.join('\n'), copyBtn, copyFb);
       };
       grid.replaceChildren(h('div', { class: 'empty', text: '일정표를 불러오는 중…' }));
