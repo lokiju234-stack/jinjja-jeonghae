@@ -171,6 +171,51 @@
       nameIn.focus();
     }
 
+    // ═══════════════ 날짜 직접 정하기 (방장) ═══════════════
+    // 추천 날짜와 상관없이 출발일·도착일을 골라 바로 확정. 날짜가 없으면 기간(며칠)만 정할 수도 있음.
+    function directDates(onDone) {
+      const base = ev.confirmed_start || (ev.date_mode === 'poll' && ev.start_date) || D.addDays(D.today(), 14);
+      const st = h('input', { type: 'date', value: base, 'aria-label': '출발일' });
+      const en = h('input', { type: 'date', value: ev.confirmed_end || D.addDays(base, days - 1), 'aria-label': '돌아오는 날' });
+      const len = h('b', { class: 'dd-len' });
+      let span = days;
+      const count = () => (st.value && en.value && en.value >= st.value ? D.list(st.value, en.value).length : 0);
+      const upd = () => { const n = count(); len.textContent = n ? D.nightsLabel(n) : '날짜를 확인해 주세요'; len.classList.toggle('bad', !n || n > 60); };
+      st.addEventListener('input', () => { if (st.value) en.value = D.addDays(st.value, Math.max(1, span) - 1); upd(); });
+      en.addEventListener('input', () => { span = count() || span; upd(); });
+      upd();
+      const err = h('p', { class: 'err-text', hidden: true });
+      const fail = m => { err.textContent = m; err.hidden = false; };
+      const ok = h('button', { class: 'btn primary small', type: 'button' }, ev.confirmed_start ? '이 날짜로 바꾸기' : '이 날짜로 확정');
+      ok.onclick = async () => {
+        err.hidden = true;
+        const n = count();
+        if (!n) return fail('돌아오는 날이 출발일보다 빠르지 않게 골라 주세요.');
+        if (n > 60) return fail('여행은 최대 60일까지 정할 수 있어요.');
+        ok.disabled = true;
+        try { await B.updateEvent(ev.id, { confirmed_start: st.value, confirmed_end: en.value, trip_days: n }); notify(); onDone ? onDone() : U.route(); }
+        catch (e) { fail('저장하지 못했어요: ' + e.message); ok.disabled = false; }
+      };
+      // 날짜는 아직인데 기간만 먼저 (일정표 뼈대가 이 일수로 만들어짐)
+      const nd = h('input', { type: 'number', min: '1', max: '60', value: String(days), 'aria-label': '여행 일수', class: 'dd-days' });
+      const lenOnly = ev.confirmed_start ? null : h('button', { class: 'btn small', type: 'button', onclick: async () => {
+        err.hidden = true;
+        const n = parseInt(nd.value, 10);
+        if (!(n >= 1 && n <= 60)) return fail('여행 일수는 1~60일 사이로 적어 주세요.');
+        try { await B.updateEvent(ev.id, { trip_days: n, default_nights: Math.min(n - 1, 6) }); notify(); onDone ? onDone() : U.route(); }
+        catch (e) { fail('저장하지 못했어요: ' + e.message); }
+      } }, '기간만 정하기');
+      return h('div', { class: 'dd' },
+        h('div', { class: 'dd-row' },
+          h('label', { class: 'f' }, '출발일', st),
+          h('span', { class: 'dd-arrow', 'aria-hidden': 'true', text: '→' }),
+          h('label', { class: 'f' }, '돌아오는 날', en),
+          h('div', { class: 'dd-sum' }, len, ok)),
+        lenOnly ? h('div', { class: 'dd-row dd-alt' },
+          h('span', { class: 'hint', text: '날짜는 아직이면' }), nd, h('span', { class: 'hint', text: '일짜리 여행으로' }), lenOnly) : null,
+        err);
+    }
+
     // ═══════════════ 날짜 ═══════════════
     function tabDates() {
       const top = h('div', { style: 'display:grid;gap:16px' });
@@ -182,6 +227,10 @@
           h('a', { class: 'btn small', href: `#/e/${code}/plan` }, '일정표 짜러 가기')));
       }
       if (ev.date_mode === 'poll' && ev.start_date) {
+        if (isOwner) top.append(h('details', { class: 'panel dd-panel', open: !ev.confirmed_start || null },
+          h('summary', {}, h('b', { text: ev.confirmed_start ? '날짜 직접 바꾸기' : '날짜 직접 정하기' }),
+            h('span', { class: 'hint', text: ' · 추천에 없는 날짜도 방장이 바로 정할 수 있어요' })),
+          directDates(() => go(`#/e/${code}/plan`))));
         U.datePoll(code, false, {
           mount: (...n) => pollBox.replaceChildren(...n), ev,
           onChanged: (_e, goTab) => { if (goTab === 'plan') go(`#/e/${code}/plan`); else U.route(); },
@@ -195,22 +244,10 @@
         isOwner ? dateTools() : h('p', { class: 'hint', text: '날짜는 방장이 정할 수 있어요. 그동안 일정표부터 함께 짜 보세요.' })));
     }
     function dateTools() {
-      const st = h('input', { type: 'date', id: 'dt-start', value: ev.confirmed_start || D.addDays(D.today(), 14) });
-      const nd = h('input', { type: 'number', id: 'dt-days', min: '1', max: '60', value: String(days), style: 'max-width:100px' });
       const ps = h('input', { type: 'date', id: 'dt-pstart', value: D.addDays(D.today(), 7) });
       const pe = h('input', { type: 'date', id: 'dt-pend', value: D.addDays(D.today(), 37) });
       const err = h('p', { class: 'err-text', hidden: true });
       const fail = m => { err.textContent = m; err.hidden = false; };
-      const confirmBtn = h('button', { class: 'btn primary small', type: 'button' }, '이 날짜로 확정');
-      confirmBtn.onclick = async () => {
-        err.hidden = true;
-        const n = parseInt(nd.value, 10);
-        if (!st.value) return fail('출발일을 골라 주세요.');
-        if (!(n >= 1 && n <= 60)) return fail('여행 일수는 1~60일 사이로 적어 주세요.');
-        confirmBtn.disabled = true;
-        try { await B.updateEvent(ev.id, { confirmed_start: st.value, confirmed_end: D.addDays(st.value, n - 1), trip_days: n }); notify(); go(`#/e/${code}/plan`); }
-        catch (e) { fail('저장하지 못했어요: ' + e.message); confirmBtn.disabled = false; }
-      };
       const pollBtn = h('button', { class: 'btn small', type: 'button' }, '이 기간으로 날짜 투표 시작');
       pollBtn.onclick = async () => {
         err.hidden = true;
@@ -227,8 +264,8 @@
       } }, '날짜 미정으로 되돌리기') : null;
       return h('div', { style: 'display:grid;gap:16px' },
         h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '날짜 바로 정하기' }),
-          h('div', { class: 'grid2' }, h('label', { class: 'f' }, '출발일', st), h('label', { class: 'f' }, '며칠 동안', nd)),
-          h('div', { class: 'row' }, confirmBtn, clearBtn)),
+          directDates(() => go(`#/e/${code}/plan`)),
+          clearBtn ? h('div', { class: 'row' }, clearBtn) : null),
         h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '멤버들에게 되는 날 받기' }),
           h('div', { class: 'grid2' }, h('label', { class: 'f' }, '후보 시작일', ps), h('label', { class: 'f' }, '후보 종료일', pe)),
           h('div', { class: 'row' }, pollBtn)),
@@ -283,15 +320,18 @@
         segBox);
       const grid = h('div', { class: 'plan-grid' });
       const ideaBox = h('div');
-      const statsPanel = h('div', { class: 'panel' }, totalBox);
+      const dateLine = h('div', { class: 'plan-dates' });
+      const dateBox = h('div', { class: 'plan-datebox', hidden: true });
+      const statsPanel = h('div', { class: 'panel' }, totalBox, dateLine, dateBox);
       const copyBtn = h('button', { class: 'btn small', type: 'button' }, '일정표 텍스트 복사');
       const icsBtn = h('button', { class: 'btn small', type: 'button', disabled: !ev.confirmed_start, title: ev.confirmed_start ? '' : '날짜가 확정되면 쓸 수 있어요' }, '휴대폰 캘린더에 넣기');
       const copyFb = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 일정표' });
       const toast = h('div', { class: 'plan-toast', role: 'status', 'aria-live': 'polite', hidden: true });
-      const root = h('div', { class: 'plan-root' }, statsPanel, modeBox, toolbar, skeletonPanel, grid, ideaBox,
+      const dock = h('div', { class: 'dock', role: 'toolbar', 'aria-label': '일정 만들기 도구' });
+      const root = h('div', { class: 'plan-root' + (isOwner || mode !== 'owner' ? ' has-dock' : '') }, statsPanel, modeBox, toolbar, skeletonPanel, grid, ideaBox,
         h('div', { class: 'row', style: 'justify-content:flex-end' }, icsBtn, copyBtn),
         h('p', { class: 'hint', style: 'text-align:right', text: ev.confirmed_start ? '캘린더에 넣으면 시간이 정해진 일정마다 30분 전에 알림이 와요.' : '날짜가 확정되면 일정표를 휴대폰 캘린더에 넣어 알림을 받을 수 있어요.' }),
-        copyFb, toast);
+        copyFb, toast, isOwner || mode !== 'owner' ? dock : null);
       mount(root);
       const outside = e => { const v = toolbar.querySelector('.pt-view[open]'); if (v && !v.contains(e.target)) v.open = false; };
       document.addEventListener('pointerdown', outside);
@@ -303,6 +343,8 @@
       const openThreads = new Set();
       const collapsed = new Set();
       let segFormOpen = false, modeOpen = false, drag = null;
+      let active = null; // 도구 막대로 일정을 넣을 날 ('0','1',…, 'idea')
+      const addOpeners = new Map();
       const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.thread form') && a.value); };
       async function load() {
         try {
@@ -400,11 +442,9 @@
         const jump = pref.step === 'skeleton' || pref.step === 'idea' ? null : h('div', { class: 'pt-days' },
           [...Array(days).keys()].map(i => {
             const n = items.filter(x => x.day_index === i).length;
-            return h('button', { type: 'button', class: 'pt-day' + (n ? '' : ' empty'), title: dayLabel(i), onclick: () => {
-              collapsed.delete(String(i)); render();
-              const sec = grid.querySelector(`[data-day-sec="${i}"]`);
-              if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); sec.classList.add('flash'); setTimeout(() => sec.classList.remove('flash'), 900); }
-            } }, `${i + 1}일차`, n ? h('small', { text: String(n) }) : null);
+            return h('button', { type: 'button', class: 'pt-day' + (n ? '' : ' empty'), 'aria-current': active === String(i) ? 'true' : null, title: dayLabel(i), onclick: () => {
+              collapsed.delete(String(i)); render(); setActive(String(i), true);
+            } }, `${i + 1}일차`, dayDate(i) ? h('span', { class: 'pt-date', text: D.short(dayDate(i)) }) : null, n ? h('small', { text: String(n) }) : null);
           }));
         const opt = (k, label) => {
           const c = h('input', { type: 'checkbox' }); c.checked = !!pref[k];
@@ -425,6 +465,57 @@
         put(toolbar, h('div', { class: 'pt-top' }, h('div', { class: 'pt-steps' }, stepBtns), view), jump);
       }
 
+      // ═════ 도구 막대(아래): 고른 날에 종류별로 하나씩 추가 — 설문지 만들 듯이
+      const DOCK_CATS = [['sight', '관광'], ['food', '식사'], ['move', '이동'], ['stay', '숙소'], ['activity', '활동'], ['shop', '쇼핑'], ['etc', '기타']];
+      const dockKeys = () => [...Array(days).keys()].map(String).concat('idea');
+      function setActive(key, scroll) {
+        active = key;
+        root.querySelectorAll('.day-sec[data-day-sec]').forEach(sec => sec.classList.toggle('active', sec.dataset.daySec === key));
+        toolbar.querySelectorAll('.pt-day').forEach((b, i) => b.setAttribute('aria-current', String(String(i) === key)));
+        renderDock();
+        if (scroll) {
+          const sec = root.querySelector(`[data-day-sec="${key}"]`);
+          if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); sec.classList.add('flash'); setTimeout(() => sec.classList.remove('flash'), 900); }
+        }
+      }
+      function openAdd(key, cat) {
+        const dayIdx = key === 'idea' ? null : +key;
+        if (!canAddTo(dayIdx)) return;
+        let changed = false;
+        if (pref.step === 'skeleton' || (pref.step === 'idea' && key !== 'idea')) { pref.step = 'all'; savePref(); changed = true; }
+        if (collapsed.has(key)) { collapsed.delete(key); changed = true; }
+        if (changed) render();
+        const fn = addOpeners.get(key); if (fn) fn(cat);
+      }
+      function renderDock() {
+        if (!dock.isConnected && !root.contains(dock)) return;
+        const keys = dockKeys();
+        if (!keys.includes(active)) active = keys.find(k => canAddTo(k === 'idea' ? null : +k)) || '0';
+        const idx = keys.indexOf(active);
+        const dayIdx = active === 'idea' ? null : +active;
+        const allowed = canAddTo(dayIdx);
+        const label = active === 'idea' ? '아이디어 보관함' : dayLabel(dayIdx);
+        const why = mode === 'owner' ? '방장만 일정을 넣을 수 있어요' : '내 담당 구간이 아니에요';
+        const move = d => setActive(keys[(idx + d + keys.length) % keys.length], true);
+        const asProp = mode === 'together' && !isOwner;
+        put(dock,
+          h('div', { class: 'dock-target' },
+            h('button', { type: 'button', class: 'dock-nav', 'aria-label': '이전 날', title: '이전 날', onclick: () => move(-1) }, '‹'),
+            h('button', { type: 'button', class: 'dock-where', title: '이 날로 이동', onclick: () => setActive(active, true) },
+              h('small', { text: allowed ? (asProp ? '여기에 후보 올리기' : '여기에 추가') : why }), h('b', { text: label })),
+            h('button', { type: 'button', class: 'dock-nav', 'aria-label': '다음 날', title: '다음 날', onclick: () => move(1) }, '›')),
+          h('div', { class: 'dock-adds' },
+            DOCK_CATS.map(([k, n]) => h('button', {
+              type: 'button', class: 'dock-btn', disabled: !allowed, title: allowed ? `${label}에 ${n} 추가` : why, onclick: () => openAdd(active, k)
+            }, h('i', { class: 'dk cat-' + k }), n))),
+          canSkeleton || isOwner ? h('div', { class: 'dock-more' },
+            canSkeleton ? h('button', { type: 'button', class: 'dock-btn', disabled: active === 'idea', title: '이 날부터 지역 구간 추가', onclick: () => openSegForm(null, dayIdx) }, h('i', { class: 'dk dk-seg' }), '지역') : null,
+            isOwner ? h('button', { type: 'button', class: 'dock-btn', title: '여행 날짜·기간 정하기', onclick: () => {
+              dateBox.hidden = false; dateBox.replaceChildren(directDates(() => U.route())); render();
+              statsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } }, h('i', { class: 'dk dk-date' }), '날짜') : null) : null);
+      }
+
       function render() {
         U.tip.hide();
         const total = items.reduce((s, x) => s + (statusOf(x) === 'set' ? x.cost || 0 : 0), 0);
@@ -436,8 +527,18 @@
             h('span', {}, '예상 비용 ', h('b', { text: won(total) })),
             members.length > 1 ? h('span', {}, '1인당 ', h('b', { text: won(Math.round(total / members.length)) })) : null,
             h('span', {}, '완료 ', h('b', { text: `${done}/${items.length}` }))));
+        const sumD = D.tripSummary(ev);
+        put(dateLine,
+          h('span', { class: 'badge ' + (ev.confirmed_start ? 'ok' : ''), text: sumD.status }),
+          h('span', { text: ev.confirmed_start ? sumD.label : `${D.nightsLabel(days)} 기준 · 날짜가 정해지면 일차마다 날짜가 붙어요` }),
+          isOwner ? h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(!dateBox.hidden), onclick: () => {
+            dateBox.hidden = !dateBox.hidden;
+            if (!dateBox.hidden) dateBox.replaceChildren(directDates(() => U.route()));
+            render();
+          } }, dateBox.hidden ? (ev.confirmed_start ? '날짜·기간 바꾸기' : '날짜·기간 정하기') : '닫기') : null);
         renderMode();
         renderToolbar();
+        renderDock();
         renderSegEditor();
         const st = pref.step;
         root.classList.toggle('plan-compact', !!pref.compact || st === 'skeleton');
@@ -479,29 +580,37 @@
       }
 
       function renderSegEditor() {
-        const chips = segs.slice().sort((a, b) => a.start_day - b.start_day).map(sg => {
-          const canDel = isOwner || (canSkeleton && sg.created_by === me.id);
-          return h('div', { class: `seg-chip seg-${sg.color}` + (sg.start_day >= days ? ' out' : '') },
-            h('i', { class: 'seg-dot' }), h('b', { text: sg.name }), h('span', { text: segRange(sg) + segDates(sg) }),
-            sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : (mode === 'zones' ? h('span', { class: 'seg-who none', text: '담당 없음' }) : null),
-            canSkeleton ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => openSegForm(sg) }, '수정') : null,
-            canDel ? h('button', { type: 'button', class: 'btn small ghost', 'aria-label': `${sg.name} 구간 삭제`, onclick: async () => {
-              try { await B.remove('plan_segments', sg.id); segs = segs.filter(x => x.id !== sg.id); notify(); render(); } catch { say('구간을 지우지 못했어요.'); }
-            } }, '✕') : null);
+        const vs = visSegs();
+        const out = segs.filter(sg => sg.start_day >= days);
+        const rows = [...Array(days).keys()].map(i => {
+          const here = vs.filter(sg => sg.start_day <= i && sg.end_day >= i);
+          return h('li', { class: 'sk-row' + (here.length ? '' : ' empty') },
+            h('div', { class: 'sk-day' }, h('b', { text: `${i + 1}일차` }), dayDate(i) ? h('span', { text: D.short(dayDate(i)) }) : null),
+            h('div', { class: 'sk-segs' },
+              here.length ? here.map(sg => h(canSkeleton ? 'button' : 'span', {
+                type: canSkeleton ? 'button' : null, class: `sk-seg seg-${sg.color}` + (sg.start_day === i ? ' first' : '') + (sg.end_day === i ? ' last' : ''),
+                title: canSkeleton ? `${sg.name} 고치기` : sg.name, onclick: canSkeleton ? () => openSegForm(sg) : null
+              }, h('i', { class: 'seg-dot' }), h('b', { text: sg.name }),
+                sg.start_day === i ? h('span', { text: segRange(sg) }) : h('span', { text: '이어서' }),
+                sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null))
+                : h('span', { class: 'hint', text: canSkeleton ? '아직 어디서 지낼지 안 정했어요' : '미정' })),
+            canSkeleton ? h('button', { type: 'button', class: 'btn small ghost sk-add', title: `${i + 1}일차부터 구간 추가`, onclick: () => openSegForm(null, i) }, '+ 지역') : null);
         });
         put(segBox,
-          h('div', { class: 'seg-chips' }, chips.length ? chips : h('span', { class: 'hint', text: '아직 구간이 없어요.' })),
-          canSkeleton ? h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openSegForm(null) }, '+ 구간 추가')) : null);
+          h('ol', { class: 'sk-list' }, rows),
+          out.length ? h('div', { class: 'seg-chips' }, h('span', { class: 'hint', text: '여행 기간 밖 구간:' }), out.map(sg => h('button', { type: 'button', class: `seg-chip seg-${sg.color} out`, onclick: canSkeleton ? () => openSegForm(sg) : null }, h('i', { class: 'seg-dot' }), h('b', { text: sg.name }), h('span', { text: segRange(sg) })))) : null);
       }
-      function openSegForm(sg) {
+      function openSegForm(sg, startDay) {
         segFormOpen = true;
+        if (pref.step !== 'all' && pref.step !== 'skeleton') { pref.step = 'skeleton'; savePref(); render(); }
         const used = new Set(segs.map(x => x.color));
         let color = sg ? sg.color : (Object.keys(SEG_COLORS).find(c => !used.has(c)) || 'green');
         const lastEnd = segs.reduce((m, x) => Math.max(m, x.end_day), -1);
         const nm = h('input', { type: 'text', maxlength: '20', placeholder: '예: 서울, 부산, 제주 동쪽', value: sg ? sg.name : '' });
         const opt = sel => [...Array(days).keys()].map(d => { const o = h('option', { value: String(d), text: dayLabel(d) }); if (d === sel) o.selected = true; return o; });
-        const from = h('select', {}, opt(sg ? Math.min(sg.start_day, days - 1) : Math.max(0, Math.min(lastEnd, days - 1))));
-        const to = h('select', {}, opt(sg ? Math.min(sg.end_day, days - 1) : Math.min(days - 1, Math.max(0, lastEnd) + 2)));
+        const s0 = startDay != null ? startDay : Math.max(0, Math.min(lastEnd, days - 1));
+        const from = h('select', {}, opt(sg ? Math.min(sg.start_day, days - 1) : s0));
+        const to = h('select', {}, opt(sg ? Math.min(sg.end_day, days - 1) : (startDay != null ? startDay : Math.min(days - 1, Math.max(0, lastEnd) + 2))));
         const who = h('select', {}, h('option', { value: '', text: '담당 없음' }), members.map(m => h('option', { value: m.user_id, text: m.display_name })));
         who.value = sg && sg.assignee ? sg.assignee : '';
         const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': '구간 색' });
@@ -520,7 +629,10 @@
             h('label', { class: 'f' }, '끝', to),
             mode === 'zones' || (sg && sg.assignee) ? h('label', { class: 'f wide' }, '이 구간 담당', who) : null),
           h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '색' }), sw),
-          err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소')));
+          err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소'),
+            sg && (isOwner || sg.created_by === me.id) ? h('button', { class: 'btn small ghost danger', type: 'button', style: 'margin-left:auto', onclick: async () => {
+              try { await B.remove('plan_segments', sg.id); segs = segs.filter(x => x.id !== sg.id); notify(); close(); } catch { say('구간을 지우지 못했어요.'); }
+            } }, '이 구간 삭제') : null));
         f.addEventListener('submit', async e => {
           e.preventDefault(); err.hidden = true;
           const name = nm.value.trim();
@@ -537,7 +649,8 @@
           } catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; save.disabled = false; }
         });
         segBox.replaceChildren(f);
-        setTimeout(() => nm.focus(), 0);
+        f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        setTimeout(() => nm.focus({ preventScroll: true }), 0);
       }
 
       // ═════ 일차 한 칸 (일정 목록 + 지도)
@@ -614,7 +727,13 @@
         const nItems = arr.length;
         const toggle = h('button', { type: 'button', class: 'btn small ghost fold', 'aria-expanded': String(!isCollapsed), title: isCollapsed ? '펼치기' : '접기',
           onclick: () => { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); render(); } }, isCollapsed ? `펼치기 (${nItems})` : '접기');
-        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : ''), 'data-day-sec': key },
+        addOpeners.set(key, cat => {
+          addBox.querySelectorAll('form').forEach(f0 => openForms.delete(f0));
+          addBox.replaceChildren(itemForm(null, i, addBox, cat)); if (addBtn) addBtn.hidden = true;
+          addBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        });
+        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
+          onpointerdown: () => { if (active !== key) setActive(key); }, onfocusin: () => { if (active !== key) setActive(key); } },
           h('div', { class: 'panel-head' },
             h('div', { class: 'row', style: 'gap:8px' }, h('h3', { text: i == null ? '아이디어 보관함' : dayLabel(i) }), tags, whoTag),
             h('div', { class: 'row', style: 'gap:6px' },
@@ -821,12 +940,15 @@
       }
 
       // ═════ 일정 입력 폼
-      function itemForm(x, dayIdx, holder) {
+      const EXAMPLES = { sight: '예: 성산일출봉 올라가기', food: '예: 흑돼지 저녁', move: '예: 김포공항 → 제주공항 비행기', stay: '예: 숙소 체크인', activity: '예: 우도 자전거 타기', shop: '예: 동문시장 기념품', etc: '예: 렌터카 반납' };
+      function itemForm(x, dayIdx, holder, presetCat) {
         const asProposal = mode === 'together' && !isOwner;
-        const ttl = h('input', { type: 'text', maxlength: '80', placeholder: asProposal ? '예: 흑돼지 맛집 후보' : '예: 성산일출봉 올라가기', value: x ? x.title : '' });
+        const c0 = x ? x.category : (presetCat || 'sight');
+        const ttl = h('input', { type: 'text', maxlength: '80', placeholder: EXAMPLES[c0] || EXAMPLES.sight, value: x ? x.title : '' });
         const tm = h('input', { type: 'time', value: x && x.start_time ? x.start_time.slice(0, 5) : '' });
         const cat = h('select', {}, Object.entries(CATS).map(([k, v]) => h('option', { value: k, text: v })));
-        cat.value = x ? x.category : 'sight';
+        cat.value = c0;
+        cat.addEventListener('change', () => { ttl.placeholder = EXAMPLES[cat.value] || EXAMPLES.sight; });
         const pl = h('input', { type: 'text', maxlength: '120', placeholder: '장소 (예: 성산일출봉, 서울역)', value: x ? x.place : '' });
         const cs = h('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric', placeholder: '0', value: x && x.cost ? String(x.cost) : '' });
         const mm = h('input', { type: 'text', maxlength: '500', placeholder: '메모 (예약 번호, 추천 이유 등)', value: x ? x.memo : '' });
@@ -836,6 +958,7 @@
         const save = h('button', { class: 'btn primary small', type: 'submit' }, x ? '저장' : (asProposal ? '후보로 올리기' : '추가'));
         const close = () => { openForms.delete(f); holder.replaceChildren(); holder.dispatchEvent(new Event('formclosed')); };
         const f = h('form', { class: 'item-form', novalidate: true },
+          !x ? h('div', { class: 'if-head' }, h('i', { class: 'dk cat-' + c0 }), h('b', { text: `${dayIdx == null ? '아이디어 보관함' : dayLabel(dayIdx)} · 새 ${CATS[c0] || ''} 일정` })) : null,
           asProposal && !x ? h('p', { class: 'hint', text: '후보로 올라가요. 다른 멤버들이 👍를 누르고, 방장이 확정하면 일정에 들어가요.' }) : null,
           h('div', { class: 'grid-form' },
             h('label', { class: 'f wide' }, '할 일', ttl),
@@ -868,7 +991,7 @@
             notify(); openForms.delete(f); render();
           } catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; save.disabled = false; }
         });
-        setTimeout(() => ttl.focus(), 0);
+        setTimeout(() => ttl.focus({ preventScroll: true }), 0);
         return f;
       }
       const confirmedItems = () => items.filter(y => statusOf(y) === 'set');
