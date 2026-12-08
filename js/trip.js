@@ -8,12 +8,46 @@
   const enc = encodeURIComponent;
   const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
   const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
-  const mapLinks = place => [
-    ['구글 지도', `https://www.google.com/maps/search/?api=1&query=${enc(place)}`],
-    ['네이버 지도', `https://map.naver.com/p/search/${enc(place)}`],
-    ['카카오맵', `https://map.kakao.com/link/search/${enc(place)}`],
-  ];
+  const MAPS = {
+    kakao: { label: '카카오맵', url: q => `https://map.kakao.com/link/search/${enc(q)}` },
+    naver: { label: '네이버 지도', url: q => `https://map.naver.com/p/search/${enc(q)}` },
+    google: { label: '구글 지도', url: q => `https://www.google.com/maps/search/?api=1&query=${enc(q)}` },
+  };
   const routeUrl = places => `https://www.google.com/maps/dir/${places.map(enc).join('/')}`;
+  const dec = s => { try { return decodeURIComponent(s); } catch { return s; } };
+  // 지도 앱에서 복사한 공유 링크를 알아봄 → 어느 지도인지 + (주소에 들어 있으면) 장소 이름·좌표
+  function mapLinkInfo(u) {
+    let url; try { url = new URL(u); } catch { return null; }
+    const host = url.hostname.replace(/^(www|m)\./, '');
+    const path = dec(url.pathname), qp = k => (url.searchParams.get(k) || '').trim();
+    const ll = (path.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || []).slice(1, 3).join(',');
+    if (/(^|\.)naver\.(me|com)$/.test(host) && (host === 'naver.me' || /map|place/.test(host))) {
+      const name = (path.match(/\/(?:p\/)?search\/([^/]+)/) || [])[1] || qp('query');
+      return { kind: 'naver', name, ll: '' };
+    }
+    if (host === 'kko.to' || /(^|\.)map\.kakao\.com$/.test(host)) {
+      const m = path.match(/\/link\/(?:map|to)\/([^/,]+)(?:,(-?\d+\.?\d*),(-?\d+\.?\d*))?/);
+      const name = (m && m[1] && !/^\d+$/.test(m[1]) ? m[1] : '') || (path.match(/\/link\/search\/([^/]+)/) || [])[1] || qp('q');
+      return { kind: 'kakao', name, ll: m && m[2] ? `${m[2]},${m[3]}` : '' };
+    }
+    if (host === 'maps.app.goo.gl' || (host === 'goo.gl' && path.startsWith('/maps')) || host === 'maps.google.com' || /^google\.[a-z.]+$/.test(host) && path.startsWith('/maps')) {
+      const name = ((path.match(/\/maps\/(?:place|search)\/([^/@]+)/) || [])[1] || qp('q') || qp('query')).replace(/\+/g, ' ');
+      return { kind: 'google', name: /^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(name) ? '' : name, ll };
+    }
+    return null;
+  }
+  // 일정 하나를 지도에 띄울 검색어 (지도 링크 속 장소 이름 → 적어 둔 장소 → 링크 속 좌표)
+  function mapTarget(x) {
+    const info = x.link ? mapLinkInfo(x.link) : null;
+    const q = (info && info.name) || (x.place || '').trim() || (info && (info.ll || x.title)) || '';
+    if (!q) return null;
+    // 링크에 좌표가 있으면 그 자리에 정확히 핀을 꽂음 (이름은 핀 이름표로)
+    const label = (q === (info && info.ll) ? x.title : q).replace(/[()]/g, ' ');
+    return { q, info, embed: info && info.ll ? `${info.ll}(${label})` : q };
+  }
+  const embedUrl = q => `https://www.google.com/maps?q=${enc(q)}&hl=ko&z=16&output=embed`;
+  const mapBtns = q => Object.entries(MAPS).map(([k, m]) =>
+    window.EBUI.h('a', { href: m.url(q), target: '_blank', rel: 'noopener noreferrer', class: `maplink mk-${k}`, title: `${m.label}에서 열기` }, window.EBUI.h('i'), m.label));
 
   // 사진: 긴 변 1600px JPEG 로 다시 그려서 올림 (용량 절약 + 위치 정보 등 사진 속 메타데이터 제거)
   async function shrinkPhoto(file) {
@@ -214,7 +248,7 @@
       const copyFb = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 일정표' });
       mount(
         h('div', { class: 'panel' }, totalBox,
-          h('p', { class: 'hint', text: '장소를 적으면 구글·네이버·카카오 지도로 바로 열 수 있어요. 하루에 장소가 두 곳 이상이면 "하루 동선 보기"로 순서대로 길찾기를 열어요.' })),
+          h('p', { class: 'hint', text: '장소를 적거나 카카오맵·네이버 지도·구글 지도의 공유 링크를 넣으면 그날 일정 옆에 지도가 떠요. 번호를 누르면 그 장소로 지도가 옮겨 가요.' })),
         h('section', { class: 'panel' },
           h('div', { class: 'panel-head' }, h('h2', { text: '여행 뼈대' }), h('span', { class: 'hint', text: '예: 1~3일차 서울, 3~5일차 부산' })),
           h('p', { class: 'hint', text: '먼저 어느 날 어디에 있을지 구간을 함께 정하면, 아래 일정표가 구간별 색으로 묶여 보여요. 이동하는 날은 두 구간에 겹쳐 넣으면 돼요.' }),
@@ -351,6 +385,7 @@
         segBox.replaceChildren(f);
         setTimeout(() => nm.focus(), 0);
       }
+      const mapSel = new Map(); // 일차마다 지금 지도에 띄운 일정
       function daySection(i, arr, here) {
         const places = arr.map(x => x.place).filter(Boolean);
         const cost = arr.reduce((s, x) => s + (x.cost || 0), 0);
@@ -358,17 +393,63 @@
         const addBtn = h('button', { class: 'btn small', type: 'button', onclick: () => { addBox.replaceChildren(itemForm(null, i, addBox)); addBtn.hidden = true; } }, '+ 일정 추가');
         addBox.addEventListener('formclosed', () => { addBtn.hidden = false; });
         const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
-        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') },
+        // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
+        const key = i == null ? 'idea' : String(i);
+        const pins = arr.map(x => ({ x, t: mapTarget(x) })).filter(p => p.t);
+        const pinNo = new Map(pins.map((p, k) => [p.x.id, k + 1]));
+        const list = h('ol', { class: 'items' });
+        let mapBox = null, show = null;
+        if (pins.length) {
+          const frame = h('iframe', { class: 'map-iframe', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true });
+          const tabs = h('div', { class: 'map-tabs', role: 'tablist', 'aria-label': (i == null ? '보관함' : dayLabel(i)) + ' 장소' },
+            pins.map((p, k) => h('button', { type: 'button', role: 'tab', class: 'map-tab', 'data-id': String(p.x.id), title: p.t.q, onclick: () => show(p.x.id, true) },
+              h('b', { class: 'pin-no cat-' + p.x.category, text: String(k + 1) }), h('span', { text: p.x.title }))));
+          const card = h('div', { class: 'map-card', 'aria-live': 'polite' });
+          show = (id, user) => {
+            const p = pins.find(q => String(q.x.id) === String(id)) || pins[0];
+            const x = p.x, n = pinNo.get(x.id), info = p.t.info, link = safeUrl(x.link);
+            mapSel.set(key, x.id);
+            const url = embedUrl(p.t.embed);
+            if (frame.getAttribute('src') !== url) frame.setAttribute('src', url);
+            frame.title = `${x.title} 위치 지도`;
+            tabs.querySelectorAll('.map-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.id === String(x.id))));
+            list.querySelectorAll(':scope > .item').forEach(li => li.classList.toggle('on-map', li.dataset.id === String(x.id)));
+            card.replaceChildren(...[
+              h('div', { class: 'mc-head' },
+                h('b', { class: 'pin-no cat-' + x.category, text: String(n) }),
+                x.start_time ? h('span', { class: 'time', text: x.start_time.slice(0, 5) }) : null,
+                h('span', { class: 'cat cat-' + x.category, text: CATS[x.category] || '기타' }),
+                h('b', { class: 'mc-title', text: x.title })),
+              h('div', { class: 'mc-place', text: x.place || p.t.q }),
+              (x.cost || x.memo) ? h('div', { class: 'mc-meta' },
+                x.cost ? h('span', { text: won(x.cost) }) : null,
+                x.memo ? h('span', { class: 'memo', text: x.memo }) : null) : null,
+              h('div', { class: 'mc-links' },
+                info && link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow', class: `maplink own mk-${info.kind}` }, h('i'), `올려 둔 ${MAPS[info.kind].label} 링크`) : null,
+                mapBtns(p.t.q))].filter(Boolean));
+            if (user) {
+              const tab = tabs.querySelector('[aria-selected="true"]');
+              if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+              if (matchMedia('(max-width: 899px)').matches) mapBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+          };
+          mapBox = h('aside', { class: 'day-map' }, tabs, h('div', { class: 'map-frame' }, frame), card);
+        }
+        list.append(...arr.map(x => itemRow(x, pinNo.get(x.id), show)));
+        const main = h('div', { class: 'day-main' },
+          arr.length ? list : h('p', { class: 'hint', text: i == null ? '가 보고 싶은 곳, 먹고 싶은 것을 적어 두세요.' : '아직 일정이 없어요.' }),
+          h('div', { class: 'row' }, addBtn,
+            places.length >= 2 ? h('a', { class: 'btn small ghost', href: routeUrl(places.slice(0, 10)), target: '_blank', rel: 'noopener noreferrer', title: '구글 지도에서 순서대로 길찾기' }, '하루 동선 길찾기') : null),
+          addBox);
+        if (show) show(mapSel.get(key));
+        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') },
           h('div', { class: 'panel-head' },
             h('div', { class: 'row', style: 'gap:8px' }, h('h3', { text: i == null ? '아이디어 보관함' : dayLabel(i) }), tags),
             h('span', { class: 'hint', text: i == null ? '날짜를 정하지 않은 후보들' : (cost ? won(cost) : '') })),
-          arr.length ? h('ol', { class: 'items' }, arr.map(itemRow)) : h('p', { class: 'hint', text: i == null ? '가 보고 싶은 곳, 먹고 싶은 것을 적어 두세요.' : '아직 일정이 없어요.' }),
-          h('div', { class: 'row' }, addBtn,
-            places.length >= 2 ? h('a', { class: 'btn small ghost', href: routeUrl(places.slice(0, 10)), target: '_blank', rel: 'noopener noreferrer' }, '하루 동선 보기') : null),
-          addBox);
+          h('div', { class: 'day-body' }, main, mapBox));
       }
-      function itemRow(x) {
-        const row = h('li', { class: 'item' + (x.done ? ' done' : '') });
+      function itemRow(x, n, show) {
+        const row = h('li', { class: 'item' + (x.done ? ' done' : ''), 'data-id': String(x.id) });
         const cb = h('input', { type: 'checkbox', class: 'req', 'aria-label': '완료 표시' }); cb.checked = x.done;
         cb.onchange = async () => { try { await B.update('plan_items', x.id, { done: cb.checked }); x.done = cb.checked; notify(); render(); } catch { cb.checked = !cb.checked; } };
         const canDel = isOwner || x.created_by === me.id;
@@ -389,20 +470,22 @@
         };
         const editBox = h('div');
         const edit = h('button', { class: 'btn small ghost', type: 'button', onclick: () => { editBox.replaceChildren(itemForm(x, x.day_index, editBox)); } }, '수정');
-        const link = safeUrl(x.link);
+        const link = safeUrl(x.link), linkInfo = link ? mapLinkInfo(link) : null;
         row.append(
           h('div', { class: 'item-main' }, cb,
             h('div', { class: 'item-body' },
               h('div', { class: 'item-title' },
+                n ? h('button', { type: 'button', class: 'pin-no cat-' + x.category, text: String(n), title: '지도에서 보기', 'aria-label': `${n}번 지도에서 보기`, onclick: () => show(x.id, true) }) : null,
                 x.start_time ? h('span', { class: 'time', text: x.start_time.slice(0, 5) }) : null,
                 h('span', { class: 'cat cat-' + x.category, text: CATS[x.category] || '기타' }),
                 h('b', { text: x.title })),
-              x.place ? h('div', { class: 'item-place' }, h('span', { text: x.place }), ' ',
-                mapLinks(x.place).map(([n, u]) => h('a', { href: u, target: '_blank', rel: 'noopener noreferrer', class: 'maplink' }, n))) : null,
+              x.place ? h('div', { class: 'item-place' }, h('span', { class: 'pl-name', text: x.place }), mapBtns(x.place)) : null,
               (x.cost || x.memo || link) ? h('div', { class: 'item-meta' },
                 x.cost ? h('span', { text: won(x.cost) }) : null,
                 x.memo ? h('span', { class: 'memo', text: x.memo }) : null,
-                link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, '링크') : null) : null),
+                link ? (linkInfo
+                  ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow', class: `maplink own mk-${linkInfo.kind}` }, h('i'), `${MAPS[linkInfo.kind].label} 링크`)
+                  : h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, '참고 링크')) : null) : null),
             h('div', { class: 'item-actions' },
               h('button', { class: 'btn small ghost', type: 'button', 'aria-label': '위로', title: '위로', onclick: () => nudge(x, -1) }, '▲'),
               h('button', { class: 'btn small ghost', type: 'button', 'aria-label': '아래로', title: '아래로', onclick: () => nudge(x, 1) }, '▼'),
@@ -418,7 +501,7 @@
         const pl = h('input', { type: 'text', maxlength: '120', placeholder: '장소 (예: 성산일출봉, 서울역)', value: x ? x.place : '' });
         const cs = h('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric', placeholder: '0', value: x && x.cost ? String(x.cost) : '' });
         const mm = h('input', { type: 'text', maxlength: '500', placeholder: '메모 (예약 번호, 준비물 등)', value: x ? x.memo : '' });
-        const lk = h('input', { type: 'url', maxlength: '500', placeholder: 'https:// 예약·참고 링크 (선택)', value: x ? x.link : '' });
+        const lk = h('input', { type: 'url', maxlength: '500', placeholder: '지도 공유 링크나 예약·참고 링크 (선택)', value: x ? x.link : '' });
         const err = h('p', { class: 'err-text', hidden: true });
         const save = h('button', { class: 'btn primary small', type: 'submit' }, x ? '저장' : '추가');
         const close = () => { openForms.delete(f); holder.replaceChildren(); holder.dispatchEvent(new Event('formclosed')); };
@@ -430,7 +513,8 @@
             h('label', { class: 'f wide' }, '장소', pl),
             h('label', { class: 'f' }, '비용(원)', cs),
             h('label', { class: 'f wide' }, '메모', mm),
-            h('label', { class: 'f wide' }, '링크', lk)),
+            h('label', { class: 'f wide' }, '링크', lk),
+            h('p', { class: 'hint wide', text: '카카오맵·네이버 지도·구글 지도 앱에서 "공유 → 링크 복사"한 주소를 넣으면 일정 옆 지도에 그 장소가 떠요.' })),
           err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소')));
         openForms.add(f);
         f.addEventListener('submit', async e => {

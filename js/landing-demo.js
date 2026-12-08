@@ -8,7 +8,7 @@
   const BUSY = { 0: [4, 5, 11, 22, 23], 1: [7, 8, 9, 14, 29], 2: [1, 2, 12, 19, 20, 26], 3: [3, 10, 18, 24, 30] };
   const SCENES = [
     { key: 'dates', step: '날짜', title: '안 되는 날만 콕콕', body: '친구들이 각자 안 되는 날만 누르면, 모두 되는 날을 찾아 추천해요. 방장이 "확정"을 누르면 끝.' },
-    { key: 'plan', step: '일정표', title: '일정표를 같이 짜요', body: '일차별로 일정을 쌓고, 장소는 구글·네이버·카카오 지도로 바로 열어요. 하루 동선도 한 번에.' },
+    { key: 'plan', step: '일정표', title: '일정표를 같이 짜요', body: '일차별로 일정을 쌓고, 장소나 지도 공유 링크를 넣으면 옆에 지도가 떠요. 카카오맵·네이버 지도·구글 지도로 바로 열 수도 있어요.' },
     { key: 'money', step: '정산', title: '정산은 자동으로', body: '누가 얼마 냈는지만 적으면, 송금 횟수가 가장 적게 "누가 누구에게 얼마"를 계산해요.' },
     { key: 'diary', step: '다이어리', title: '추억은 다이어리에', body: '사진과 글로 여행을 남기고 멤버끼리 함께 봐요. 사진 속 위치 정보는 올릴 때 지워져요.' },
   ];
@@ -141,7 +141,7 @@
         h('ol', { class: 'dp-items' }, items.map((it, i) => stagger(h('li', {},
           h('span', { class: 'tm', text: it[0] }),
           h('div', {}, h('div', { class: 'tt' }, h('span', { class: 'cat cat-' + it[1], text: it[2] }), h('b', { text: it[3] })),
-            h('div', { class: 'pl' }, h('span', { text: it[4] }), h('span', { class: 'mapchip', text: '구글' }), h('span', { class: 'mapchip', text: '네이버' }), h('span', { class: 'mapchip', text: '카카오' }))),
+            h('div', { class: 'pl' }, h('span', { text: it[4] }), [['kakao', '카카오맵'], ['naver', '네이버 지도'], ['google', '구글 지도']].map(([k, n]) => h('span', { class: 'mapchip mk-' + k }, h('i'), n)))),
           h('span', { class: 'cost', text: it[5] })), i, 900, 800)))), 0, 150),
         stagger(h('div', { class: 'dp-route' }, h('span', { class: 'pin', text: '●' }), '하루 동선 보기 · 김포공항 → 제주시 → 성산일출봉 → 숙소'), 0, 4900));
     }
