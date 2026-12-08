@@ -117,6 +117,14 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .steps .n{font-family:var(--f-num);font-weight:600;color:var(--accent);font-size:13px}
 .steps b{font-size:16px}
 .steps span{color:var(--muted);font-size:14px}
+.uses{margin-top:28px;display:grid;gap:10px}
+.uses h2{font-size:18px;margin:0}
+.uses-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.uses-list .chip{font-size:14px;padding:6px 12px}
+.uses .hint{margin:0}
+.seo-static{display:grid;gap:18px;padding-block:20px}
+.seo-static h1{font-size:clamp(34px,6.5vw,58px);line-height:1.1;word-break:keep-all;margin:0}
+.seo-static ul{margin:0;padding-left:18px;color:var(--muted)}
 .demo-cal{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px;max-width:440px;width:100%;justify-self:center}
 .demo-cal .tag-ex{font-size:11px;color:var(--muted);justify-self:end}
 

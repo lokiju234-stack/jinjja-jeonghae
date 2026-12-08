@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>얘들아 이제는 진짜 정해야해</title>
-  <meta name="description" content="초대 링크 하나로 친구들과 날짜를 맞추고, 일정표·준비물·정산·사진 다이어리까지 함께 쓰는 여행 플래너">
+  <title>여행·모임 날짜 정하기, 여행 일정표 짜기 | 얘들아 이제는 진짜 정해야해</title>
+  <meta name="description" content="친구들과 여행·MT·모임 날짜를 투표로 정하는 일정 잡기 사이트. 모두 되는 날 자동 추천부터 일차별 여행 일정표, 준비물, N빵 정산, 사진 다이어리까지 초대 링크 하나로 함께 쓰는 무료 여행 플래너예요.">
   <link rel="canonical" href="https://jinjja-jeonghae.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="얘들아 이제는 진짜 정해야해">
@@ -22,13 +22,14 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="정해야해">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"얘들아 이제는 진짜 정해야해","alternateName":["정해야해","여행 날짜 정하기","여행 일정표 짜기"],"url":"https://jinjja-jeonghae.vercel.app/","description":"친구들과 여행·MT·모임 날짜를 투표로 정하고, 여행 일정표·준비물·정산·사진 다이어리까지 함께 쓰는 무료 여행 플래너","applicationCategory":"TravelApplication","operatingSystem":"Web","inLanguage":"ko","image":"https://jinjja-jeonghae.vercel.app/img/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}</script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <header class="topbar">
@@ -41,7 +42,27 @@
     데모 모드: 이 브라우저에만 저장되고, 구글 로그인은 테스트 계정으로 대신해요. 실제 서비스 연결 방법은 README를 참고하세요.
   </div>
   <main id="app" class="wrap" tabindex="-1">
-    <div class="empty">불러오는 중…</div>
+    <section class="seo-static">
+      <div class="eyebrow">여행·MT·모임 날짜 정하기부터 여행 일정표까지</div>
+      <h1>얘들아, 이제는 진짜 정해야해</h1>
+      <p class="lead">초대 링크 하나로 친구들과 일정 잡기. 모두 되는 날을 찾아 날짜를 정하고, 여행 일정표·준비물·정산·사진 다이어리까지 함께 써요.</p>
+      <h2>이렇게 써요</h2>
+      <ul>
+        <li>여행 만들고 초대: 날짜 투표, 날짜 확정, 날짜 미정 중에 고르고 초대 링크를 단톡방에 보내요.</li>
+        <li>되는 날 자동 추천: 각자 안 되는 날만 표시하면 모두 되는 날을 찾아 주고, 방장이 확정해요.</li>
+        <li>함께 계획하고 기록: 일차별 여행 일정표와 지도, 준비물 체크리스트, 경비 정산, 사진 다이어리를 멤버들과 같이 써요.</li>
+      </ul>
+      <h2>이럴 때 써요</h2>
+      <ul>
+        <li>친구들과 여행 날짜 정하기</li>
+        <li>대학 MT·동아리 모임 일정 잡기</li>
+        <li>가족 여행 일정표 짜기</li>
+        <li>회사 워크숍·회식 날짜 투표</li>
+        <li>여행 경비 N빵 정산</li>
+        <li>여행 사진 함께 모으기</li>
+      </ul>
+      <p class="hint">가입과 이용은 무료예요. 앱 설치 없이 카카오톡 단톡방에 링크만 보내면 돼요. 화면이 보이지 않으면 잠시 후 새로고침해 주세요.</p>
+    </section>
   </main>
   <footer class="foot">
     <div class="wrap foot-in">
@@ -53,12 +74,12 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
   <script>window.supabase || document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-6co8UUZOkgEQ0UUpdg2gDsiBcAJKJy6sQqlXpn8ChRDlj1cPLLW8Z71G6lRJmBcX" crossorigin="anonymous"><\/script>');</script>
-  <script src="js/config.js?v=17"></script>
-  <script src="js/backend.js?v=17"></script>
-  <script src="js/legal.js?v=17"></script>
-  <script src="js/dates.js?v=17"></script>
-  <script src="js/landing-demo.js?v=17"></script>
-  <script src="js/trip.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
+  <script src="js/config.js?v=18"></script>
+  <script src="js/backend.js?v=18"></script>
+  <script src="js/legal.js?v=18"></script>
+  <script src="js/dates.js?v=18"></script>
+  <script src="js/landing-demo.js?v=18"></script>
+  <script src="js/trip.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 </html>

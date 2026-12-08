@@ -105,14 +105,15 @@
   }
 
   // ───────── landing ─────────
+  const USES = ['친구들과 여행 날짜 정하기', '대학 MT·동아리 모임 일정 잡기', '가족 여행 일정표 짜기', '회사 워크숍·회식 날짜 투표', '여행 경비 N빵 정산', '여행 사진 함께 모으기'];
   function viewLanding() {
     const demoHost = h('div');
     setPage(
       h('section', { class: 'hero' },
         h('div', {},
-          h('div', { class: 'eyebrow', text: '날짜 맞추기부터 여행 기록까지' }),
+          h('div', { class: 'eyebrow', text: '여행·MT·모임 날짜 정하기부터 여행 일정표까지' }),
           h('h1', {}, '얘들아,', h('br'), '이제는 진짜 ', h('span', { class: 'q', text: '정해야해' })),
-          h('p', { class: 'lead', text: '초대 링크 하나로 친구들을 모아 날짜를 정하고, 일정표·준비물·정산·다이어리까지 함께 써요.' }),
+          h('p', { class: 'lead', text: '초대 링크 하나로 친구들과 일정 잡기. 모두 되는 날을 찾아 날짜를 정하고, 여행 일정표·준비물·정산·사진 다이어리까지 함께 써요.' }),
           h('div', { class: 'row' },
             h('a', { class: 'btn primary', href: me ? '#/new' : '#/signup' }, '무료로 여행 만들기'),
             h('a', { class: 'btn', href: me ? '#/' : '#/login' }, me ? '내 여행 보기' : '로그인'))),
@@ -120,7 +121,11 @@
       h('ol', { class: 'steps' },
         h('li', {}, h('span', { class: 'n', text: 'STEP 1' }), h('b', { text: '여행 만들고 초대' }), h('span', { text: '날짜 투표, 날짜 확정, 날짜 미정 중에 고르고 초대 링크를 단톡방에 보내요.' })),
         h('li', {}, h('span', { class: 'n', text: 'STEP 2' }), h('b', { text: '되는 날 자동 추천' }), h('span', { text: '각자 안 되는 날만 표시하면 모두 되는 날을 찾아 주고, 방장이 확정해요.' })),
-        h('li', {}, h('span', { class: 'n', text: 'STEP 3' }), h('b', { text: '함께 계획하고 기록' }), h('span', { text: '일차별 일정표와 지도, 준비물, 정산, 사진 다이어리를 멤버들과 같이 써요.' }))));
+        h('li', {}, h('span', { class: 'n', text: 'STEP 3' }), h('b', { text: '함께 계획하고 기록' }), h('span', { text: '일차별 일정표와 지도, 준비물, 정산, 사진 다이어리를 멤버들과 같이 써요.' }))),
+      h('section', { class: 'uses' },
+        h('h2', { text: '이럴 때 써요' }),
+        h('ul', { class: 'uses-list' }, ...USES.map(t => h('li', { class: 'chip', text: t }))),
+        h('p', { class: 'hint', text: '가입과 이용은 무료예요. 앱 설치 없이 카카오톡 단톡방에 링크만 보내면 돼요.' })));
     if (window.EBLanding) addCleanup(window.EBLanding.mount(demoHost));
   }
 
