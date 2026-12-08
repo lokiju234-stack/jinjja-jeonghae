@@ -75,7 +75,7 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
   const shareUrl = code => `${location.origin}${location.pathname}#/e/${code}`;
-  function setPage(...nodes) { tip.hide(); app.replaceChildren(...nodes); window.scrollTo(0, 0); }
+  function setPage(...nodes) { tip.hide(); app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
   // 날짜 위에 마우스를 올리거나(또는 키보드로 고르거나) 눌렀을 때 뜨는 작은 명단 상자
   const tip = (() => {
     let el = null, cur = null;

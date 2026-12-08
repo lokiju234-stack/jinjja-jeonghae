@@ -125,6 +125,14 @@
     const GATED = ['plan', 'check', 'money', 'diary'];
     const gate = !!ev.dates_first && !ev.confirmed_start;
     const isLocked = k => gate && GATED.includes(k);
+    // 집중 화면: 날짜부터 정하는 여행에서, 아직 내가 할 날짜 일이 남았으면 제목과 날짜 화면만 보여 줌
+    const pollOpen = !!(ev.date_mode === 'poll' && ev.start_date && !ev.closed);
+    let responded = true;
+    if (gate && !isOwner && pollOpen && tab !== 'people') {
+      try { responded = (await B.listResponses(code)).some(r => r.user_id === me.id); } catch {}
+      if (stale()) return;
+    }
+    const focus = gate && tab !== 'people' && (isOwner || (pollOpen && !responded));
 
 
     // ── 머리말: 제목, 날짜 요약, 초대
@@ -150,13 +158,13 @@
             h('span', { class: 'badge ' + (sum.status === '확정' ? 'ok' : ''), text: sum.status }),
             h('span', { class: 'sub', style: 'margin:0', text: sum.label }))),
         ev.description ? h('p', { class: 'ev-desc', text: ev.description }) : null,
-        h('a', { class: 'btn small ghost ev-gear', href: `#/e/${code}/people`, title: '설정', 'aria-label': '여행 설정' }, h('span', { 'aria-hidden': 'true', text: '⚙' }), ' 설정'),
-        h('details', { class: 'invite', open: justCreated || null },
+        focus && !isOwner ? null : h('a', { class: 'btn small ghost ev-gear', href: `#/e/${code}/people`, title: '설정', 'aria-label': '여행 설정' }, h('span', { 'aria-hidden': 'true', text: '⚙' }), ' 설정'),
+        focus && !isOwner ? null : h('details', { class: 'invite', open: justCreated || null },
           h('summary', {}, '친구 초대하기'),
           h('div', { class: 'share' }, linkInput),
           h('div', { class: 'row' }, copyLink, copyMsg, shareBtn),
           h('p', { class: 'hint', text: '링크로 들어와 로그인하면 바로 참여할 수 있어요.' }))),
-      tabNav, body);
+      focus ? null : tabNav, body);
 
     const mount = (...n) => body.replaceChildren(...n);
     let refresh = null;
@@ -165,7 +173,43 @@
       addCleanup(unsub);
     }
     const renderers = { home: tabHome, dates: tabDates, plan: tabPlan, check: tabCheck, money: tabMoney, diary: tabDiary, people: tabPeople };
-    if (isLocked(tab)) lockedTab(); else renderers[tab]();
+    if (focus) focusDates(); else if (isLocked(tab)) lockedTab(); else renderers[tab]();
+
+    // ═══════════════ 집중 화면: 날짜부터 ═══════════════
+    function focusDates() {
+      refresh = null;
+      tabDates(true);
+      body.prepend(h('section', { class: 'panel focus-intro' },
+        h('div', { class: 'eyebrow', text: '먼저 할 일' }),
+        h('h2', { text: isOwner ? '여행 날짜부터 정해요' : '되는 날부터 알려 주세요' }),
+        h('p', { class: 'sub', text: isOwner
+          ? '날짜를 확정하면 일정표·준비물·정산·다이어리 메뉴가 생겨요. 아직 친구를 안 불렀다면 위의 "친구 초대하기"로 먼저 초대해 주세요.'
+          : '아래 달력에서 안 되는 날만 눌러 주세요. 다 표시하고 맨 아래 "다 표시했어요"를 누르면 나머지 메뉴가 생겨요.' }),
+        isOwner ? h('p', { class: 'hint' }, '순서 없이 모든 메뉴를 바로 쓰려면 ', settingsLink('진행 순서 바꾸기')) : null));
+      if (isOwner) return;
+      const done = h('button', { class: 'btn primary big', type: 'button' }, '다 표시했어요');
+      done.onclick = async () => {
+        done.disabled = true; done.textContent = '저장하는 중…';
+        const marked = [...body.querySelectorAll('button[aria-label]')].some(b => /, (불가|애매)$/.test(b.getAttribute('aria-label') || ''))
+          || [...body.querySelectorAll('textarea')].some(t => t.value.trim());
+        try {
+          let mine = false;
+          for (let i = 0; i < 8 && !mine; i++) { // 자동 저장이 끝날 때까지 잠깐 기다림
+            await new Promise(r => setTimeout(r, i ? 500 : 800));
+            mine = (await B.listResponses(code)).some(r => r.user_id === me.id);
+            if (!mine && !marked) break;
+          }
+          if (!mine && !marked) { // 다 되는 날이면 표시 없이 눌러도 응답으로 남김
+            const meRow = members.find(m => m.user_id === me.id);
+            await B.saveMyResponse(ev.id, { display_name: (meRow && meRow.display_name) || me.name, rest: 'ok', days: {}, note: '' });
+            notify();
+          } else if (!mine) throw new Error('not saved');
+          if (/\/home$/.test(location.hash)) U.route(); else go(`#/e/${code}/home`);
+        } catch { done.disabled = false; done.textContent = '저장이 안 됐어요. 다시 눌러 주세요'; }
+      };
+      body.append(h('div', { class: 'focus-done' },
+        h('p', { class: 'hint', text: '안 되는 날이 없으면 아무것도 누르지 않고 바로 눌러도 돼요.' }), done));
+    }
 
     // ═══════════════ 잠긴 탭 (날짜부터) ═══════════════
     function lockedTab() {
@@ -489,11 +533,11 @@
     }
 
     // ═══════════════ 날짜 ═══════════════
-    function tabDates() {
+    function tabDates(inFocus) {
       const top = h('div', { style: 'display:grid;gap:16px' });
       const pollBox = h('div', { style: 'display:grid;gap:20px' });
       mount(top, pollBox);
-      if (gate) top.append(h('div', { class: 'banner info' }, h('b', { text: '날짜부터 정해요. ' }),
+      if (gate && !inFocus) top.append(h('div', { class: 'banner info' }, h('b', { text: '날짜부터 정해요. ' }),
         isOwner ? '날짜를 확정하면 일정표·준비물·정산·다이어리가 열려요.'
           : ev.date_mode === 'poll' && ev.start_date ? '아래에서 되는 날을 표시해 주세요. 방장이 날짜를 확정하면 일정표가 열려요.'
             : '방장이 날짜를 정하면 일정표가 열려요.'));
