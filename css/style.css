@@ -779,3 +779,69 @@ button.sk-seg:hover{border-color:var(--sc)}
 .set-fold>:last-child{margin-bottom:18px}
 .set-fold[open]{gap:14px}
 .ctrls.fold>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
+
+/* ───────── 한눈에 (v26) ───────── */
+.ov{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);grid-template-areas:"date" "plan" "side"}
+.ov-date{grid-area:date}.ov-plan{grid-area:plan}.ov-side{grid-area:side;display:grid;gap:16px;align-content:start}
+.ov-card{gap:12px}
+.ov-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.ov-head h2{font-size:16px;margin:0}
+.ov-more{font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap}
+.ov-more:hover{text-decoration:underline}
+.ov-dday{display:grid;gap:2px}
+.ov-dday b{font-family:var(--f-num);font-size:34px;line-height:1.1;letter-spacing:-.02em;color:var(--accent)}
+.ov-dday b.small{font-size:24px;color:var(--ink)}
+.ov-dday span{color:var(--muted);font-size:14px}
+.ov-date .btn{justify-self:start}
+.ov-bar{display:grid;gap:6px}
+.ov-days{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.ov-day{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.ov-day:first-child{border-top:0;padding-top:2px}
+.ov-day-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ov-day-h b{font-size:14.5px}
+.ov-d{font-size:13px;color:var(--muted)}
+.ov-where{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.ov-day.none .hint{margin:0;font-size:13px}
+.ov-items{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.ov-items li{display:grid;grid-template-columns:44px 10px minmax(0,auto) minmax(0,1fr);align-items:center;gap:8px;font-size:14px;min-width:0}
+.ov-items .dk{width:9px;height:9px;border-radius:50%;display:block}
+.ov-t{font-family:var(--f-num);font-size:12.5px;color:var(--muted)}
+.ov-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.ov-place{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--muted)}
+.ov-list{margin:4px 0 0;padding-left:18px;display:grid;gap:3px;font-size:14px}
+.ov-kv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;color:var(--muted)}
+.ov-kv b{font-family:var(--f-num);font-size:18px;color:var(--ink)}
+.ov-kv.pos b{color:var(--ok)}.ov-kv.neg b{color:var(--no)}
+.ov-photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ov-photos img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:var(--sunk)}
+.ov-last{margin:0;font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-last b{color:var(--ink)}
+.ov-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ov-chips li{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--sunk);border:1px solid var(--line)}
+.ov-chips li.host{border-color:var(--accent);color:var(--accent);font-weight:600}
+@media (max-width:420px){.ov-items li{grid-template-columns:38px 10px minmax(0,1fr)}.ov-place{display:none}.ov-dday b{font-size:28px}}
+@media (min-width:640px) and (max-width:959px){.ov-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:960px){
+  .ov{grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);grid-template-areas:"plan date" "plan side";align-items:start}
+  .ov-plan{grid-row:1 / span 2}
+}
+
+/* ───────── 화면 크기별 배치 (v26) ───────── */
+/* 큰 모니터·전체 화면: 본문을 조금 더 넓게 */
+@media (min-width:1440px){.wrap,.topbar-in{max-width:1320px}}
+/* 여행 머리말: 넓은 화면에서는 제목 왼쪽, 초대 오른쪽 */
+@media (min-width:860px){
+  .ev-head{grid-template-columns:minmax(0,1fr) minmax(260px,360px);grid-auto-flow:row dense;align-items:start;column-gap:24px}
+  .ev-head>*{grid-column:1}
+  .ev-head>.banner{grid-column:1 / -1}
+  .ev-head>.invite{grid-column:2;grid-row:span 2}
+}
+/* 탭: 폰에서는 옆으로 밀고, 양 끝에 살짝 그림자 */
+@media (max-width:640px){
+  .tabs{margin-inline:-16px;padding-inline:12px;mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 18px),transparent)}
+  .tab{padding:10px 11px;font-size:13.5px}
+  main.wrap{padding-block:16px 48px;gap:14px}
+  .panel{padding:14px;border-radius:12px}
+  h1{font-size:24px}
+}
+.ov-none{display:grid;gap:10px;justify-items:start}.ov-none .hint{margin:0}

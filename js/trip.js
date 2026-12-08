@@ -1,7 +1,7 @@
 // 얘들아 이제는 진짜 정해야해 — 여행 화면 (초대 참여, 날짜, 일정표, 준비물, 정산, 다이어리, 멤버)
 (function () {
   const TABS = [
-    ['dates', '날짜'], ['plan', '일정표'], ['check', '준비물'], ['money', '정산'], ['diary', '다이어리'], ['people', '멤버·설정'],
+    ['home', '한눈에'], ['dates', '날짜'], ['plan', '일정표'], ['check', '준비물'], ['money', '정산'], ['diary', '다이어리'], ['people', '멤버·설정'],
   ];
   const CATS = { move: '이동', food: '식사', sight: '관광', stay: '숙소', activity: '활동', shop: '쇼핑', etc: '기타' };
   const MOODS = { best: '최고', good: '좋음', soso: '보통', tired: '피곤' };
@@ -97,7 +97,7 @@
 
     const isOwner = ev.owner_id === me.id;
     const tabKeys = TABS.map(t => t[0]);
-    const defTab = ev.date_mode === 'poll' && !ev.confirmed_start ? 'dates' : 'plan';
+    const defTab = 'home';
     const tab = tabKeys.includes(sub) ? sub : defTab;
     const memberName = uid => { const m = members.find(x => x.user_id === uid); return m ? m.display_name : '나간 멤버'; };
     const days = D.tripDays(ev);
@@ -156,7 +156,7 @@
       const unsub = B.subscribe(code, () => { if (refresh) refresh(); });
       addCleanup(unsub);
     }
-    const renderers = { dates: tabDates, plan: tabPlan, check: tabCheck, money: tabMoney, diary: tabDiary, people: tabPeople };
+    const renderers = { home: tabHome, dates: tabDates, plan: tabPlan, check: tabCheck, money: tabMoney, diary: tabDiary, people: tabPeople };
     renderers[tab]();
 
     // ═══════════════ 참여 화면 ═══════════════
@@ -187,6 +187,144 @@
       });
       setPage(h('div', { class: 'auth' }, form));
       nameIn.focus();
+    }
+
+    // 정산 계산 (정산 탭, 한눈에 탭이 같이 씀)
+    const shareOf = (r) => { // 나머지 원은 앞사람부터 1원씩
+      const n = r.split.length, base = Math.floor(r.amount / n), rem = r.amount - base * n;
+      const out = {}; r.split.forEach((u, i) => { out[u] = base + (i < rem ? 1 : 0); }); return out;
+    };
+    function settleRows(rows) {
+      const bal = {}; members.forEach(m => { bal[m.user_id] = { paid: 0, owe: 0 }; });
+      for (const r of rows) {
+        (bal[r.paid_by] = bal[r.paid_by] || { paid: 0, owe: 0 }).paid += r.amount;
+        for (const [u, v] of Object.entries(shareOf(r))) (bal[u] = bal[u] || { paid: 0, owe: 0 }).owe += v;
+      }
+      const net = Object.entries(bal).map(([u, b]) => ({ u, v: b.paid - b.owe, ...b }));
+      const cred = net.filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => ({ ...x }));
+      const debt = net.filter(x => x.v < 0).sort((a, b) => a.v - b.v).map(x => ({ ...x, v: -x.v }));
+      const tx = [];
+      let i = 0, j = 0;
+      while (i < debt.length && j < cred.length) {
+        const amt = Math.min(debt[i].v, cred[j].v);
+        if (amt > 0) tx.push({ from: debt[i].u, to: cred[j].u, amt });
+        debt[i].v -= amt; cred[j].v -= amt;
+        if (debt[i].v === 0) i++; if (cred[j].v === 0) j++;
+      }
+      return { net, tx };
+    }
+
+    // ═══════════════ 한눈에 ═══════════════
+    // 날짜·일정표·준비물·정산·다이어리·멤버를 한 화면에 요약. 자세히 보거나 고치는 건 각 탭에서.
+    async function tabHome() {
+      const tabLink = (k, label) => h('a', { class: 'ov-more', href: `#/e/${code}/${k}` }, label || '자세히');
+      const card = (cls, title, more, ...body) => h('section', { class: 'panel ov-card ' + cls },
+        h('div', { class: 'ov-head' }, h('h2', { text: title }), more), ...body);
+      const grid = h('div', { class: 'ov' }, h('div', { class: 'empty', text: '불러오는 중…' }));
+      mount(grid);
+      async function load() {
+        const safe = p => p.catch(() => null);
+        const [items, segs, checks, exps, diary, resp] = await Promise.all([
+          safe(B.list('plan_items', ev.id)), safe(B.list('plan_segments', ev.id)), safe(B.list('checklist_items', ev.id)),
+          safe(B.list('expenses', ev.id)), safe(B.list('diary_entries', ev.id)),
+          ev.date_mode === 'poll' && !ev.confirmed_start ? safe(B.listResponses(code)) : Promise.resolve(null)]);
+        let urls = {};
+        const recent = (diary || []).slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+        const thumbs = recent.flatMap(r => r.photos || []).slice(0, 6);
+        if (thumbs.length) { try { urls = await B.photoUrls(thumbs); } catch {} }
+        if (stale()) return;
+        render({ items: items || [], segs: segs || [], checks: checks || [], exps: exps || [], diary: recent, resp, urls, thumbs });
+      }
+      refresh = load;
+      function dateCard(resp) {
+        if (ev.confirmed_start) {
+          const t = D.today();
+          const dd = Math.round((D.parse(ev.confirmed_start) - D.parse(t)) / 864e5);
+          const endGap = Math.round((D.parse(ev.confirmed_end) - D.parse(t)) / 864e5);
+          const big = dd > 0 ? `D-${dd}` : endGap >= 0 ? `여행 ${1 - dd}일차` : '다녀왔어요';
+          return card('ov-date', '날짜', tabLink('dates'),
+            h('div', { class: 'ov-dday' }, h('b', { text: big }), h('span', { text: D.tripSummary(ev).label })));
+        }
+        if (ev.date_mode === 'poll' && ev.start_date) {
+          const n = (resp || []).length;
+          const mine = (resp || []).some(r => r.user_id === me.id);
+          return card('ov-date', '날짜', tabLink('dates'),
+            h('div', { class: 'ov-dday' }, h('b', { class: 'small', text: '투표 중' }), h('span', { text: D.tripSummary(ev).label })),
+            h('div', { class: 'ov-bar' }, h('div', { class: 'bar-lg' }, h('i', { style: `width:${(n / Math.max(n, members.length, 1)) * 100}%` })),
+              h('span', { class: 'hint', text: n > members.length ? `${n}명 응답` : `멤버 ${members.length}명 중 ${n}명 응답` })),
+            h('a', { class: 'btn small ' + (mine ? '' : 'primary'), href: `#/e/${code}/dates` }, mine ? '결과 보기' : '되는 날 표시하기'));
+        }
+        return card('ov-date', '날짜', tabLink('dates'),
+          h('div', { class: 'ov-dday' }, h('b', { class: 'small', text: '미정' }), h('span', { text: D.nightsLabel(days) + ' 여행' })),
+          isOwner ? h('a', { class: 'btn small primary', href: `#/e/${code}/dates` }, '날짜 정하기') : null);
+      }
+      function planCard(items, segs) {
+        const set = items.filter(x => x.status !== 'proposal' && x.day_index != null && x.day_index < days)
+          .sort((a, b) => a.day_index - b.day_index || a.sort - b.sort);
+        const props = items.filter(x => x.status === 'proposal').length;
+        const total = set.reduce((s, x) => s + (x.cost || 0), 0);
+        const segOf = i => segs.filter(sg => sg.start_day <= i && sg.end_day >= i).map(sg => sg.name);
+        const dayList = h('ol', { class: 'ov-days' }, [...Array(days).keys()].map(i => {
+          const arr = set.filter(x => x.day_index === i);
+          const where = segOf(i);
+          return h('li', { class: 'ov-day' + (arr.length ? '' : ' none') },
+            h('div', { class: 'ov-day-h' },
+              h('b', { text: `${i + 1}일차` }), dayDate(i) ? h('span', { class: 'ov-d', text: D.short(dayDate(i)) }) : null,
+              where.length ? h('span', { class: 'ov-where', text: where.join(' → ') }) : null),
+            arr.length ? h('ul', { class: 'ov-items' }, arr.map(x => h('li', {},
+              h('span', { class: 'ov-t', text: x.start_time ? x.start_time.slice(0, 5) : '' }),
+              h('i', { class: 'dk cat-' + (x.category || 'etc') }),
+              h('span', { class: 'ov-title', text: x.title }),
+              x.place ? h('span', { class: 'ov-place', text: x.place }) : null)))
+              : h('p', { class: 'hint', text: '아직 일정이 없어요' }));
+        }));
+        return card('ov-plan', '일정표', tabLink('plan', '일정표 열기'),
+          h('div', { class: 'stats' },
+            h('span', {}, '일정 ', h('b', { text: String(set.length) }), '개'),
+            props ? h('span', {}, '후보 ', h('b', { text: String(props) }), '개') : null,
+            h('span', {}, '예상 비용 ', h('b', { text: won(total) })),
+            members.length > 1 ? h('span', {}, '1인당 ', h('b', { text: won(Math.round(total / members.length)) })) : null),
+          set.length ? dayList : h('div', { class: 'ov-none' },
+            h('p', { class: 'hint', text: `${D.nightsLabel(days)} 일정이 아직 비어 있어요.` }),
+            h('a', { class: 'btn small primary', href: `#/e/${code}/plan` }, '일정 짜러 가기')));
+      }
+      function checkCard(rows) {
+        const done = rows.filter(r => r.done).length;
+        const mine = rows.filter(r => !r.done && r.assignee === me.id);
+        const todo = (mine.length ? mine : rows.filter(r => !r.done)).slice(0, 4);
+        return card('ov-check', '준비물', tabLink('check'),
+          h('div', { class: 'ov-bar' }, h('div', { class: 'bar-lg' }, h('i', { style: `width:${rows.length ? (done / rows.length) * 100 : 0}%` })),
+            h('span', { class: 'hint', text: rows.length ? `${done}/${rows.length} 완료` : '아직 없어요' })),
+          todo.length ? h('div', {}, h('div', { class: 'eyebrow', text: mine.length ? '내 담당' : '남은 것' }),
+            h('ul', { class: 'ov-list' }, todo.map(r => h('li', { text: r.text })))) : null);
+      }
+      function moneyCard(rows) {
+        const total = rows.reduce((s, r) => s + r.amount, 0);
+        const { net, tx } = settleRows(rows);
+        const my = net.find(x => x.u === me.id);
+        const myTx = tx.filter(t => t.from === me.id || t.to === me.id);
+        return card('ov-money', '정산', tabLink('money'),
+          h('div', { class: 'ov-kv' }, h('span', { text: '총 지출' }), h('b', { text: won(total) })),
+          my && my.v !== 0 ? h('div', { class: 'ov-kv ' + (my.v > 0 ? 'pos' : 'neg') }, h('span', { text: my.v > 0 ? '내가 받을 돈' : '내가 보낼 돈' }), h('b', { text: won(Math.abs(my.v)) })) : null,
+          myTx.length ? h('ul', { class: 'ov-list' }, myTx.map(t => h('li', { text: t.from === me.id ? `${memberName(t.to)}에게 ${won(t.amt)} 보내기` : `${memberName(t.from)}에게 ${won(t.amt)} 받기` })))
+            : h('p', { class: 'hint', text: rows.length ? '주고받을 돈이 없어요.' : '아직 기록이 없어요.' }));
+      }
+      function diaryCard(rows, urls, thumbs) {
+        return card('ov-diary', '다이어리', tabLink('diary'),
+          thumbs.length ? h('div', { class: 'ov-photos' }, thumbs.filter(p => urls[p]).map(p => h('img', { src: urls[p], alt: '여행 사진', loading: 'lazy' }))) : null,
+          rows.length ? h('p', { class: 'ov-last' }, h('b', { text: memberName(rows[0].author_id) }), ' · ', (rows[0].title || rows[0].body || '').slice(0, 60))
+            : h('p', { class: 'hint', text: '아직 기록이 없어요.' }));
+      }
+      function peopleCard() {
+        return card('ov-people', `멤버 ${members.length}명`, tabLink('people', '멤버·설정'),
+          h('ul', { class: 'ov-chips' }, members.map(m => h('li', { class: m.role === 'owner' ? 'host' : '' }, m.display_name))));
+      }
+      function render(d) {
+        grid.replaceChildren(
+          dateCard(d.resp), planCard(d.items, d.segs),
+          h('div', { class: 'ov-side' }, checkCard(d.checks), moneyCard(d.exps), diaryCard(d.diary, d.urls, d.thumbs), peopleCard()));
+      }
+      load();
     }
 
     // ═══════════════ 날짜 직접 정하기 (방장) ═══════════════
@@ -1109,31 +1247,9 @@
           h('p', { class: 'hint', text: '송금은 각자 은행 앱에서 해 주세요.' })),
         h('section', { class: 'panel' }, h('h2', { text: '쓴 돈 기록' }), formBox, list));
       let rows = [];
-      const shareOf = (r) => { // 나머지 원은 앞사람부터 1원씩
-        const n = r.split.length, base = Math.floor(r.amount / n), rem = r.amount - base * n;
-        const out = {}; r.split.forEach((u, i) => { out[u] = base + (i < rem ? 1 : 0); }); return out;
-      };
       async function load() { try { rows = await B.list('expenses', ev.id); if (!stale()) render(); } catch { list.replaceChildren(h('div', { class: 'banner err', text: '정산 내역을 불러오지 못했어요.' })); } }
       refresh = load;
-      function settle() {
-        const bal = {}; members.forEach(m => { bal[m.user_id] = { paid: 0, owe: 0 }; });
-        for (const r of rows) {
-          (bal[r.paid_by] = bal[r.paid_by] || { paid: 0, owe: 0 }).paid += r.amount;
-          for (const [u, v] of Object.entries(shareOf(r))) (bal[u] = bal[u] || { paid: 0, owe: 0 }).owe += v;
-        }
-        const net = Object.entries(bal).map(([u, b]) => ({ u, v: b.paid - b.owe, ...b }));
-        const cred = net.filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => ({ ...x }));
-        const debt = net.filter(x => x.v < 0).sort((a, b) => a.v - b.v).map(x => ({ ...x, v: -x.v }));
-        const tx = [];
-        let i = 0, j = 0;
-        while (i < debt.length && j < cred.length) {
-          const amt = Math.min(debt[i].v, cred[j].v);
-          if (amt > 0) tx.push({ from: debt[i].u, to: cred[j].u, amt });
-          debt[i].v -= amt; cred[j].v -= amt;
-          if (debt[i].v === 0) i++; if (cred[j].v === 0) j++;
-        }
-        return { net, tx };
-      }
+      const settle = () => settleRows(rows);
       function render() {
         const total = rows.reduce((s, r) => s + r.amount, 0);
         const { net, tx } = settle();
