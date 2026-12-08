@@ -308,7 +308,9 @@
       err, submit,
       h('div', { class: 'row', style: 'justify-content:space-between' },
         h('a', { href: '#/forgot', class: 'hint' }, '비밀번호를 잊으셨나요?'),
-        h('a', { href: '#/signup', class: 'hint' }, '회원가입')));
+        h('a', { href: '#/signup', class: 'hint' }, '회원가입')),
+      h('p', { class: 'hint legal-note' }, '처음 로그인하면 ', h('a', { href: '#/terms', target: '_blank' }, '이용약관'), '과 ',
+        h('a', { href: '#/privacy', target: '_blank' }, '개인정보 처리방침'), ' 동의 화면이 나와요.'));
     form.addEventListener('submit', async e => {
       e.preventDefault(); err.hidden = true;
       if (!email.value.trim() || !pw.value) { err.textContent = '이메일과 비밀번호를 입력해 주세요.'; err.hidden = false; return; }
@@ -645,7 +647,9 @@
         h('li', { text: '내가 방장인 여행 전체와 그 안의 날짜 응답, 일정표, 준비물, 정산, 다이어리, 사진' }),
         h('li', { text: '다른 여행에 남긴 내 날짜 응답, 다이어리 글과 사진, 내가 낸 정산 내역' })),
       h('label', { class: 'f' }, '확인을 위해 "탈퇴합니다"를 입력해 주세요', confirmIn),
-      me.provider === 'email' ? h('label', { class: 'f' }, '비밀번호', pwIn) : h('p', { class: 'hint', text: '구글로 가입한 계정이에요. 탈퇴 후 구글 계정 설정의 "타사 앱 연결"에서도 연결을 끊을 수 있어요.' }),
+      me.provider === 'email' ? h('label', { class: 'f' }, '비밀번호', pwIn) : h('p', { class: 'hint', text: me.provider === 'kakao'
+        ? '카카오로 가입한 계정이에요. 탈퇴 후 카카오 계정 설정의 "연결된 서비스 관리"에서도 연결을 끊을 수 있어요.'
+        : '구글로 가입한 계정이에요. 탈퇴 후 구글 계정 설정의 "서드파티 앱 및 서비스"에서도 연결을 끊을 수 있어요.' }),
       delErr, h('div', {}, delBtn));
     delForm.addEventListener('submit', async e => {
       e.preventDefault(); delErr.hidden = true;
@@ -666,9 +670,15 @@
       h('section', { class: 'panel' },
         h('h2', { text: '프로필' }),
         h('div', { class: 'kv' }, h('span', { text: '이메일' }), h('b', { text: me.email || '-' })),
-        h('div', { class: 'kv' }, h('span', { text: '로그인 방식' }), h('b', { text: me.provider === 'google' ? '구글' : '이메일' })),
+        h('div', { class: 'kv' }, h('span', { text: '로그인 방식' }), h('b', { text: ({ google: '구글', kakao: '카카오' })[me.provider] || '이메일' })),
         h('label', { class: 'f' }, '이름', nameIn), h('div', { class: 'row' }, nameBtn), nameMsg,
         me.provider === 'email' ? h('div', { class: 'row' }, h('a', { class: 'btn small ghost', href: '#/reset' }, '비밀번호 바꾸기')) : null),
+      h('section', { class: 'panel' },
+        h('h2', { text: '약관과 개인정보' }),
+        me.agreed ? h('div', { class: 'kv' }, h('span', { text: '동의한 버전' }), h('b', { text: me.agreed })) : null,
+        h('div', { class: 'row' },
+          h('a', { class: 'btn small ghost', href: '#/terms' }, '이용약관'),
+          h('a', { class: 'btn small ghost', href: '#/privacy' }, '개인정보 처리방침'))),
       delForm));
   }
 
