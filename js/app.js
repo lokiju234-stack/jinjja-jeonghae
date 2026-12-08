@@ -118,6 +118,56 @@
     }
     return kids;
   }
+  // 우클릭(폰은 길게 누르기) 메뉴. build()는 [{label, run, icon?, danger?, disabled?} | '-'] 를 돌려줌
+  let ctxEl = null, ctxAt = 0;
+  function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
+  ['pointerdown', 'scroll', 'resize', 'hashchange', 'blur'].forEach(t => window.addEventListener(t, e => {
+    if (t === 'pointerdown' && ctxEl && ctxEl.contains(e.target)) return;
+    if (t === 'blur' && e.target !== window) return; // 메뉴 안으로 포커스가 옮겨질 때 생기는 blur 는 무시
+    if (t === 'scroll' && ctxEl && ctxEl.contains(e.target)) return;
+    closeCtx();
+  }, true));
+  function openCtx(x, y, build) {
+    const list = (build() || []).filter(Boolean);
+    while (list[0] === '-') list.shift();
+    while (list[list.length - 1] === '-') list.pop();
+    if (!list.length) return false;
+    closeCtx();
+    const m = h('div', { class: 'ctx', role: 'menu' }, list.map(it => it === '-' ? h('div', { class: 'ctx-sep', role: 'separator' })
+      : h('button', { type: 'button', role: 'menuitem', class: 'ctx-i' + (it.danger ? ' danger' : ''), disabled: !!it.disabled,
+        onclick: () => { closeCtx(); it.run(); } }, h('span', { class: 'ctx-ic', 'aria-hidden': 'true', text: it.icon || '' }), it.label)));
+    m.addEventListener('keydown', e => {
+      const bs = [...m.querySelectorAll('button:not([disabled])')], i = bs.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); closeCtx(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); }
+      else if (e.key === 'Tab') { e.preventDefault(); }
+    });
+    document.body.append(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+    m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+    ctxEl = m; ctxAt = Date.now();
+    const first = m.querySelector('button:not([disabled])'); if (first) first.focus({ preventScroll: true });
+    return true;
+  }
+  function ctxMenu(target, build) {
+    target.addEventListener('contextmenu', e => {
+      if (e.target.closest('input, textarea, select, [contenteditable], .ctx')) return; // 글 입력칸은 원래 메뉴
+      if (Date.now() - ctxAt < 700 && ctxEl) { e.preventDefault(); return; } // 길게 누르기로 이미 열림
+      if (openCtx(e.clientX, e.clientY, build)) { e.preventDefault(); e.stopPropagation(); }
+    });
+    // 아이폰처럼 길게 눌러도 contextmenu 가 안 오는 기기
+    let timer = 0, sx = 0, sy = 0, fired = false;
+    target.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1 || e.target.closest('input, textarea, select, .grip')) return;
+      fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      clearTimeout(timer); timer = setTimeout(() => { fired = openCtx(sx, sy, build); if (fired && navigator.vibrate) navigator.vibrate(8); }, 560);
+    }, { passive: true });
+    target.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.hypot(t.clientX - sx, t.clientY - sy) > 10) clearTimeout(timer); }, { passive: true });
+    target.addEventListener('touchend', e => { clearTimeout(timer); if (fired) { e.preventDefault(); fired = false; } });
+    target.addEventListener('touchcancel', () => clearTimeout(timer));
+  }
+
   // 지우기 같은 되돌릴 수 없는 동작 확인창. 결과는 Promise<boolean>
   function ask({ title, body = '', ok = '삭제', cancel = '취소', danger = true }) {
     return new Promise(resolve => {
@@ -381,15 +431,45 @@
     let rows;
     try { rows = await B.myEvents(); }
     catch (e) { list.textContent = '여행 목록을 불러오지 못했어요. 새로고침해 주세요.'; return; }
+    const tripMenu = ev => () => [
+      { icon: '↗', label: '열기', run: () => go('#/e/' + ev.code) },
+      { icon: '⧉', label: '새 탭에서 열기', run: () => window.open(location.pathname + '#/e/' + ev.code, '_blank', 'noopener') },
+      { icon: '🔗', label: '초대 링크 복사', run: () => navigator.clipboard && navigator.clipboard.writeText(shareUrl(ev.code)).catch(() => {}) },
+      '-',
+      ev.is_owner ? { icon: '⚙', label: '여행 설정', run: () => go(`#/e/${ev.code}/people`) } : null,
+      '-',
+      ev.is_owner
+        ? { icon: '🗑', label: '여행 삭제', danger: true, run: async () => {
+            if (!await ask({ title: `'${ev.title}' 여행을 삭제할까요?`, body: '일정표, 정산, 다이어리 글과 사진까지 전부 지워지고 되돌릴 수 없어요.', ok: '여행 삭제' })) return;
+            try {
+              const entries = await B.list('diary_entries', ev.id).catch(() => []);
+              await B.deletePhotos(entries.flatMap(r => r.photos || [])).catch(() => {});
+              await B.deleteEvent(ev.id);
+            } catch (e) { await ask({ title: '삭제하지 못했어요', body: e.message || '', ok: '확인', cancel: '닫기', danger: false }); }
+            route();
+          } }
+        : { icon: '↩', label: '여행에서 나가기', danger: true, run: async () => {
+            if (!await ask({ title: `'${ev.title}'에서 나갈까요?`, body: '내 날짜 응답은 지워지고, 다시 들어오려면 초대 링크가 있어야 해요.', ok: '나가기' })) return;
+            try { await B.leaveEvent(ev.id); } catch {}
+            route();
+          } },
+    ];
     const card = ev => {
       const sum = D.tripSummary(ev);
-      return h('a', { class: 'card', href: '#/e/' + ev.code },
+      const menu = tripMenu(ev);
+      const more = h('button', { type: 'button', class: 'card-more', 'aria-label': `${ev.title} 메뉴`, title: '메뉴', onclick: e => {
+        e.preventDefault(); e.stopPropagation();
+        const r = more.getBoundingClientRect(); openCtx(r.right - 180, r.bottom + 4, menu);
+      } }, '⋯');
+      const el = h('a', { class: 'card', href: '#/e/' + ev.code }, more,
         h('div', { class: 'badges' },
           ev.is_owner ? h('span', { class: 'badge host', text: '방장' }) : h('span', { class: 'badge', text: '참여' }),
           h('span', { class: 'badge ' + (sum.status === '확정' ? 'ok' : ''), text: sum.status })),
         h('div', { class: 't', text: ev.title }),
         h('div', { class: 'm', text: sum.label }),
         h('div', { class: 'm', text: `멤버 ${ev.member_count || 1}명${ev.is_owner ? '' : ' · 방장 ' + (ev.owner_name || '')}` }));
+      ctxMenu(el, menu);
+      return el;
     };
     const owned = rows.filter(r => r.is_owner), joined = rows.filter(r => !r.is_owner);
     const section = (title, items, empty) => h('section', { class: 'panel' },
@@ -493,6 +573,55 @@
   }
 
   // ───────── account ─────────
+  function viewConsent() {
+    // 동의 뒤에 원래 가려던 곳(예: 초대 링크)으로 돌아가도록
+    if (!store.raw(window.EB.RETURN_KEY) && location.hash && !/^#\/?$/.test(location.hash)) store.set(window.EB.RETURN_KEY, location.hash);
+    const box = (label, link) => {
+      const c = h('input', { type: 'checkbox', class: 'req' });
+      return { c, el: h('label', { class: 'check cs-row' }, c, h('span', {}, h('b', { class: 'cs-req', text: '[필수] ' }), label,
+        link ? h('a', { href: link[0], target: '_blank', class: 'cs-link' }, link[1]) : null)) };
+    };
+    const age = box('만 14세 이상입니다');
+    const terms = box('이용약관에 동의합니다 ', ['#/terms', '보기']);
+    const priv = box('개인정보 수집·이용에 동의합니다 ', ['#/privacy', '처리방침 보기']);
+    const all = h('input', { type: 'checkbox', class: 'req' });
+    const items = [age, terms, priv];
+    const ok = h('button', { class: 'btn primary big', type: 'submit', disabled: true }, '동의하고 시작하기');
+    const sync = () => { const on = items.every(x => x.c.checked); all.checked = on; ok.disabled = !on; };
+    items.forEach(x => x.c.addEventListener('change', sync));
+    all.addEventListener('change', () => { items.forEach(x => { x.c.checked = all.checked; }); sync(); });
+    const err = h('p', { class: 'err-text', hidden: true });
+    const summary = h('table', { class: 'cs-table' },
+      h('tbody', {},
+        h('tr', {}, h('th', { text: '수집 항목' }), h('td', { text: '이메일, 이름(닉네임), 로그인 식별값, 여행에 직접 입력한 내용' })),
+        h('tr', {}, h('th', { text: '이용 목적' }), h('td', { text: '회원 식별, 여행 만들기·초대, 일정 조율과 공유' })),
+        h('tr', {}, h('th', { text: '보유 기간' }), h('td', { text: '탈퇴할 때까지 (탈퇴하면 바로 삭제)' })),
+        h('tr', {}, h('th', { text: '국외 보관' }), h('td', { text: 'Supabase(일본 도쿄 서버) 등 — 자세한 내용은 처리방침 6번' }))));
+    const no = h('button', { class: 'btn ghost', type: 'button' }, '동의하지 않기');
+    no.onclick = async () => {
+      const social = me && me.provider !== 'email';
+      const wipe = social && await ask({ title: '가입을 취소할까요?', body: '동의하지 않으면 서비스를 쓸 수 없어요. 방금 만들어진 계정 정보(이름·이메일)를 지우고 로그아웃해요. 이미 만든 여행이 있다면 함께 지워져요.', ok: '가입 취소' });
+      try { if (wipe) await withAuth(() => B.deleteAccount('')); else await withAuth(() => B.signOut()); } catch {}
+      me = null; renderNav(); go('#/');
+    };
+    const form = h('form', { class: 'panel cs', novalidate: true },
+      h('div', { class: 'eyebrow', text: '처음 한 번만' }),
+      h('h1', { text: '시작하기 전에 확인해 주세요' }),
+      h('p', { class: 'sub', text: '서비스를 쓰려면 아래 내용에 동의해야 해요.' }),
+      h('label', { class: 'check cs-all' }, all, h('b', { text: '모두 동의' })),
+      h('div', { class: 'cs-list' }, items.map(x => x.el)),
+      summary,
+      h('p', { class: 'hint', text: '동의하지 않을 수 있지만, 그러면 회원가입과 서비스 이용이 어려워요.' }),
+      err, ok, no);
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (ok.disabled) return;
+      ok.disabled = true; err.hidden = true;
+      try { me = await withAuth(() => B.agreeTerms()); renderNav(); afterLogin(); }
+      catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; ok.disabled = false; }
+    });
+    setPage(h('div', { class: 'auth' }, form));
+  }
+
   function viewAccount() {
     const nameIn = h('input', { type: 'text', id: 'ac-name', maxlength: '30', value: me.name });
     const nameMsg = h('p', { class: 'ok-text', hidden: true });
@@ -1124,7 +1253,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 
@@ -1141,6 +1270,8 @@
     if (p0 === 'forgot') return viewForgot();
     if (p0 === 'reset') return viewReset();
     if (p0 === 'terms' || p0 === 'privacy') return viewLegal(p0);
+    // 구글·카카오로 처음 들어온 사람(또는 동의 기록이 없는 예전 회원)은 동의부터
+    if (me && !me.agreed && p0 !== 'reset') return viewConsent();
     if (p0 === 'about') return viewLanding();
     if (p0 === 'new') return requireAuth() && viewNew();
     if (p0 === 'e' && p1) return requireAuth() && window.EBTrip.view(p1.toLowerCase().replace(/[^a-z0-9]/g, ''), p2 || '');

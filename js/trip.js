@@ -69,7 +69,7 @@
 
   async function view(code, sub) {
     const U = window.EBUI;
-    const { h, B, D, setPage, go, copyText, shareUrl, addCleanup, ask } = U;
+    const { h, B, D, setPage, go, copyText, shareUrl, addCleanup, ask, ctxMenu } = U;
     const me = U.me();
     const token = U.navToken();
     const stale = () => token !== U.navToken();
@@ -143,6 +143,7 @@
             h('span', { class: 'badge ' + (sum.status === '확정' ? 'ok' : ''), text: sum.status }),
             h('span', { class: 'sub', style: 'margin:0', text: sum.label }))),
         ev.description ? h('p', { class: 'ev-desc', text: ev.description }) : null,
+        h('a', { class: 'btn small ghost ev-gear', href: `#/e/${code}/people`, title: '설정', 'aria-label': '여행 설정' }, h('span', { 'aria-hidden': 'true', text: '⚙' }), ' 설정'),
         h('details', { class: 'invite', open: justCreated || null },
           h('summary', {}, '친구 초대하기'),
           h('div', { class: 'share' }, linkInput),
@@ -716,6 +717,18 @@
         return sorted(arr);
       }
 
+      function segChip(sg, i, el) {
+        if (canSkeleton) ctxMenu(el, () => [
+          { icon: '✎', label: '구간 고치기', run: () => openSegForm(sg) },
+          { icon: '+', label: `${i + 1}일차부터 새 구간`, run: () => openSegForm(null, i) },
+          '-',
+          (isOwner || sg.created_by === me.id) ? { icon: '🗑', label: '구간 삭제', danger: true, run: async () => {
+            if (!await ask({ title: `'${sg.name}' 구간을 지울까요?`, body: '안에 넣은 일정은 그대로 남아요.' })) return;
+            try { await B.remove('plan_segments', sg.id); segs = segs.filter(x => x.id !== sg.id); notify(); render(); } catch { say('구간을 지우지 못했어요.'); }
+          } } : null,
+        ]);
+        return el;
+      }
       function renderSegEditor() {
         const vs = visSegs();
         const out = segs.filter(sg => sg.start_day >= days);
@@ -724,12 +737,12 @@
           return h('li', { class: 'sk-row' + (here.length ? '' : ' empty') },
             h('div', { class: 'sk-day' }, h('b', { text: `${i + 1}일차` }), dayDate(i) ? h('span', { text: D.short(dayDate(i)) }) : null),
             h('div', { class: 'sk-segs' },
-              here.length ? here.map(sg => h(canSkeleton ? 'button' : 'span', {
+              here.length ? here.map(sg => segChip(sg, i, h(canSkeleton ? 'button' : 'span', {
                 type: canSkeleton ? 'button' : null, class: `sk-seg seg-${sg.color}` + (sg.start_day === i ? ' first' : '') + (sg.end_day === i ? ' last' : ''),
                 title: canSkeleton ? `${sg.name} 고치기` : sg.name, onclick: canSkeleton ? () => openSegForm(sg) : null
               }, h('i', { class: 'seg-dot' }), h('b', { text: sg.name }),
                 sg.start_day === i ? h('span', { text: segRange(sg) }) : h('span', { text: '이어서' }),
-                sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null))
+                sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null)))
                 : h('span', { class: 'hint', text: canSkeleton ? '지역 미정' : '미정' })),
             canSkeleton ? h('button', { type: 'button', class: 'btn small ghost sk-add', title: `${i + 1}일차부터 구간 추가`, onclick: () => openSegForm(null, i) }, '+ 지역') : null);
         });
@@ -957,6 +970,17 @@
             h('div', { class: 'item-actions' }, vote, confirm, talk, edit, move, del)),
           threadOpen ? thread(x, cs) : null,
           editBox].filter(Boolean));
+        ctxMenu(row, () => [
+          edit ? { icon: '✎', label: '수정', run: () => edit.click() } : null,
+          { icon: '💬', label: threadOpen ? '댓글 닫기' : '댓글 달기', run: () => talk.click() },
+          cb ? { icon: x.done ? '↺' : '✓', label: x.done ? '완료 취소' : '완료로 표시', run: () => { cb.checked = !cb.checked; cb.onchange(); } } : null,
+          confirm ? { icon: prop ? '★' : '☆', label: prop ? '일정에 확정' : '후보로 돌리기', run: () => confirm.click() } : null,
+          vote ? { icon: '👍', label: mine ? '좋아요 취소' : '좋아요', run: () => vote.click() } : null,
+          n ? { icon: '📍', label: '지도에서 보기', run: () => show(x.id, true) } : null,
+          editable && dayKey(x) != null ? { icon: '📥', label: '보관함으로 옮기기', run: () => { move.value = 'idea'; move.onchange(); } } : null,
+          '-',
+          del ? { icon: '🗑', label: '삭제', danger: true, run: () => del.click() } : null,
+        ]);
         return row;
       }
 
@@ -1213,8 +1237,16 @@
         sel.value = r.assignee || '';
         sel.onchange = async () => { try { Object.assign(r, await B.update('checklist_items', r.id, { assignee: sel.value || null })); notify(); render(); } catch {} };
         const canDel = isOwner || r.created_by === me.id;
-        return h('li', { class: r.done ? 'done' : '' }, h('label', {}, cb, h('span', { text: r.text })), sel,
-          canDel ? h('button', { class: 'btn small ghost', type: 'button', 'aria-label': '삭제', onclick: async () => { try { await B.remove('checklist_items', r.id); rows = rows.filter(y => y.id !== r.id); notify(); render(); } catch {} } }, '✕') : null);
+        const rm = async () => { try { await B.remove('checklist_items', r.id); rows = rows.filter(y => y.id !== r.id); notify(); render(); } catch {} };
+        const li = h('li', { class: r.done ? 'done' : '' }, h('label', {}, cb, h('span', { text: r.text })), sel,
+          canDel ? h('button', { class: 'btn small ghost', type: 'button', 'aria-label': '삭제', onclick: rm }, '✕') : null);
+        ctxMenu(li, () => [
+          { icon: r.done ? '↺' : '✓', label: r.done ? '완료 취소' : '완료로 표시', run: () => { cb.checked = !cb.checked; cb.onchange(); } },
+          r.assignee !== me.id ? { icon: '🙋', label: '내가 맡기', run: () => { sel.value = me.id; sel.onchange(); } } : { icon: '👥', label: '다 같이 하기로', run: () => { sel.value = ''; sel.onchange(); } },
+          '-',
+          canDel ? { icon: '🗑', label: '삭제', danger: true, run: async () => { if (await ask({ title: `'${r.text}'을(를) 지울까요?` })) rm(); } } : null,
+        ]);
+        return li;
       }
       form.addEventListener('submit', async e => {
         e.preventDefault(); const t = txt.value.trim(); if (!t) return;
@@ -1278,10 +1310,12 @@
           if (!await ask({ title: `'${r.title || '이 지출'}' 내역을 지울까요?`, body: '정산 금액이 다시 계산돼요.' })) return;
           try { await B.remove('expenses', r.id); rows = rows.filter(x => x.id !== r.id); notify(); render(); } catch { del.textContent = '삭제 실패'; }
         };
-        return h('li', {},
+        const li = h('li', {},
           h('div', { class: 'exp-main' }, h('b', { text: r.title }), h('span', { class: 'amt', text: won(r.amount) })),
           h('div', { class: 'hint' }, `${memberName(r.paid_by)} 냄 · ${r.split.length}명이 나눔 (${r.split.map(memberName).join(', ')})`, r.spent_on ? ' · ' + D.short(r.spent_on) : '', r.memo ? ' · ' + r.memo : ''),
           del ? h('div', { class: 'row', style: 'justify-content:flex-end' }, del) : null);
+        if (del) ctxMenu(li, () => [{ icon: '🗑', label: '내역 삭제', danger: true, run: () => del.click() }]);
+        return li;
       }
       // 입력 폼
       const ttl = h('input', { type: 'text', maxlength: '60', placeholder: '예: 숙소, 저녁 회, 렌터카' });
@@ -1356,7 +1390,7 @@
           try { await B.deletePhotos(r.photos || []).catch(() => {}); await B.remove('diary_entries', r.id); rows = rows.filter(x => x.id !== r.id); notify(); render(); } catch { del.textContent = '삭제 실패'; }
         };
         const edit = mine ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { composeBox.replaceChildren(composer(r)); composeBox.scrollIntoView({ behavior: 'smooth' }); } }, '수정') : null;
-        return h('article', { class: 'panel diary' },
+        const art = h('article', { class: 'panel diary' },
           h('div', { class: 'panel-head' },
             h('div', {}, h('div', { class: 'eyebrow', text: (r.entry_date ? D.long(r.entry_date) : '날짜 없음') + ' · ' + memberName(r.author_id) }),
               r.title ? h('h3', { text: r.title }) : null),
@@ -1364,6 +1398,12 @@
           r.body ? h('p', { class: 'diary-body', text: r.body }) : null,
           (r.photos || []).length ? h('div', { class: 'photos' }, r.photos.map(p => urls[p] ? h('button', { type: 'button', class: 'ph', onclick: () => lightbox(urls[p]) }, h('img', { src: urls[p], alt: '여행 사진', loading: 'lazy' })) : h('div', { class: 'ph missing', text: '사진 없음' }))) : null,
           (edit || del) ? h('div', { class: 'row', style: 'justify-content:flex-end' }, edit, del) : null);
+        ctxMenu(art, () => [
+          edit ? { icon: '✎', label: '글 수정', run: () => edit.click() } : null,
+          '-',
+          del ? { icon: '🗑', label: '글 삭제', danger: true, run: () => del.click() } : null,
+        ]);
+        return art;
       }
       function composer(r) {
         editing = !!r;
@@ -1439,7 +1479,9 @@
     }
 
     // ═══════════════ 멤버·설정 ═══════════════
+    // 오른쪽(폰은 위쪽) 메뉴에서 항목을 고르면 그 설정만 보여 줌
     function tabPeople() {
+      const SEC_KEY = 'eb-set-sec';
       const meRow = members.find(m => m.user_id === me.id);
       const myName = h('input', { type: 'text', maxlength: '30', value: meRow ? meRow.display_name : me.name });
       const nameMsg = h('span', { class: 'hint' });
@@ -1453,27 +1495,49 @@
           if (!await ask({ title: `${m.display_name}님을 내보낼까요?`, body: '이 사람의 날짜 응답이 지워지고, 초대 링크로 다시 들어올 수 있어요.', ok: '내보내기' })) return;
           try { await B.removeMember(ev.id, m.user_id); notify(); U.route(); } catch { kick.textContent = '실패'; }
         };
-        return h('li', {}, h('span', { text: m.display_name + (m.user_id === me.id ? ' (나)' : '') }),
+        const li = h('li', {}, h('span', { text: m.display_name + (m.user_id === me.id ? ' (나)' : '') }),
           m.role === 'owner' ? h('span', { class: 'badge host', text: '방장' }) : null, kick);
+        ctxMenu(li, () => [
+          m.user_id === me.id ? { icon: '✎', label: '내 이름 바꾸기', run: () => { myName.focus(); myName.select(); } } : null,
+          kick ? { icon: '🚪', label: `${m.display_name}님 내보내기`, danger: true, run: () => kick.click() } : null,
+        ]);
+        return li;
       }));
-      const sections = [
-        h('section', { class: 'panel' }, h('h2', { text: `멤버 ${members.length}명` }), memberList,
-          h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1;min-width:180px' }, '이 여행에서 내 이름', myName), h('div', { style: 'align-self:flex-end' }, nameBtn), nameMsg)),
+      const secs = [
+        { key: 'members', icon: '👥', label: '멤버', value: `${members.length}명`, body: () => [
+          h('h2', { text: `멤버 ${members.length}명` }), memberList,
+          h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1;min-width:180px' }, '이 여행에서 내 이름', myName), h('div', { style: 'align-self:flex-end' }, nameBtn), nameMsg)] },
+        ...(isOwner ? ownerSecs() : [
+          { key: 'leave', icon: '↩', label: '여행에서 나가기', danger: true, body: () => {
+            const leave = h('button', { class: 'btn solid-danger', type: 'button' }, '여행에서 나가기');
+            leave.onclick = async () => {
+              if (!await ask({ title: '이 여행에서 나갈까요?', body: '내 날짜 응답은 지워지고, 다시 들어오려면 초대 링크가 있어야 해요.', ok: '나가기' })) return;
+              try { await B.leaveEvent(ev.id); go('#/'); } catch { leave.textContent = '나가지 못했어요'; }
+            };
+            return [h('h2', { text: '여행에서 나가기' }), h('p', { class: 'hint', text: '내 날짜 응답은 지워져요. 내가 쓴 일정표·준비물·다이어리 글은 남아요.' }), h('div', {}, leave)];
+          } }]),
       ];
-      if (isOwner) sections.push(...ownerSettings());
-      else {
-        const leave = h('button', { class: 'btn danger small', type: 'button' }, '여행에서 나가기');
-        leave.onclick = async () => {
-          if (!await ask({ title: '이 여행에서 나갈까요?', body: '내 날짜 응답은 지워지고, 다시 들어오려면 초대 링크가 있어야 해요.', ok: '나가기' })) return;
-          try { await B.leaveEvent(ev.id); go('#/'); } catch { leave.textContent = '나가지 못했어요'; }
-        };
-        sections.push(h('section', { class: 'panel' }, h('h2', { text: '나가기' }), h('p', { class: 'hint', text: '내가 쓴 일정표·준비물·다이어리 글은 남아요.' }), h('div', {}, leave)));
+      let sel = (() => { try { return sessionStorage.getItem(SEC_KEY); } catch { return null; } })();
+      if (!secs.some(x => x.key === sel)) sel = 'members';
+      const pane = h('section', { class: 'panel set-pane', 'aria-live': 'polite' });
+      const nav = h('nav', { class: 'set-nav', 'aria-label': '설정 메뉴' });
+      function draw() {
+        try { sessionStorage.setItem(SEC_KEY, sel); } catch {}
+        const cur = secs.find(x => x.key === sel);
+        pane.classList.toggle('danger', !!cur.danger);
+        pane.replaceChildren(...cur.body().filter(Boolean));
+        const btn = x => h('button', { type: 'button', class: 'set-nav-i' + (x.danger ? ' danger' : ''), 'aria-current': x.key === sel ? 'page' : null, onclick: () => { sel = x.key; draw(); if (innerWidth < 860) pane.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+          h('span', { class: 'set-ic', 'aria-hidden': 'true', text: x.icon }), h('span', { class: 'set-lb', text: x.label }), x.value ? h('small', { text: x.value }) : null);
+        const normal = secs.filter(x => !x.danger), danger = secs.filter(x => x.danger);
+        nav.replaceChildren(...[h('div', { class: 'set-nav-h', text: isOwner ? '여행 설정' : '설정' }), ...normal.map(btn),
+          danger.length ? h('div', { class: 'set-nav-sep' }) : null, ...danger.map(btn)].filter(Boolean));
       }
-      mount(...sections);
+      draw();
+      mount(h('div', { class: 'set-layout' }, pane, nav));
     }
-    function ownerSettings() {
+    function ownerSecs() {
       const t = h('input', { type: 'text', maxlength: '60', value: ev.title });
-      const ds = h('textarea', { rows: '2', maxlength: '500', value: ev.description || '' });
+      const ds = h('textarea', { rows: '3', maxlength: '500', value: ev.description || '' });
       const msg = h('p', { class: 'hint' });
       const save = h('button', { class: 'btn primary small', type: 'button' }, '저장');
       save.onclick = async () => {
@@ -1481,42 +1545,52 @@
         save.disabled = true;
         try { await B.updateEvent(ev.id, { title, description: ds.value.trim() }); notify(); U.route(); } catch (e) { msg.textContent = '저장하지 못했어요: ' + e.message; save.disabled = false; }
       };
-      const rotate = h('button', { class: 'btn small', type: 'button' }, '초대 링크 새로 만들기');
-      rotate.onclick = async () => {
-        if (!await ask({ title: '초대 링크를 새로 만들까요?', body: '지금 링크는 더 이상 열리지 않아요. 이미 들어온 멤버는 그대로예요.', ok: '새로 만들기', danger: false })) return;
-        try { const c = await B.rotateCode(ev.id); go(`#/e/${c}/people`); } catch { rotate.textContent = '실패했어요'; }
-      };
-      const del = h('button', { class: 'btn danger small', type: 'button' }, '여행 삭제');
-      del.onclick = async () => {
-        if (!await ask({ title: `'${ev.title}' 여행을 삭제할까요?`, body: '일정표, 정산, 다이어리 글과 사진까지 전부 지워지고 되돌릴 수 없어요.', ok: '여행 삭제' })) return;
-        del.disabled = true;
-        try {
-          const entries = await B.list('diary_entries', ev.id).catch(() => []);
-          await B.deletePhotos(entries.flatMap(r => r.photos || [])).catch(() => {});
-          await B.deleteEvent(ev.id); go('#/');
-        } catch { del.disabled = false; del.textContent = '삭제하지 못했어요'; }
-      };
       const sumS = D.tripSummary(ev);
       const mode = MODES[ev.plan_mode] ? ev.plan_mode : 'free';
-      const fold = (title, value, open, ...body) => h('details', { class: 'panel set-fold', open: open || null },
-        h('summary', {}, h('b', { text: title }), h('span', { class: 'set-val', text: value })), ...body);
+      const modeMsg = h('p', { class: 'hint' });
       return [
-        h('h2', { class: 'set-h', text: '여행 설정' }),
-        fold('여행 이름·소개', ev.title, false,
+        { key: 'info', icon: '✎', label: '이름·소개', value: '', body: () => [
+          h('h2', { text: '여행 이름·소개' }),
           h('label', { class: 'f' }, '여행 이름', t), h('label', { class: 'f' }, '소개', ds),
-          h('div', { class: 'row' }, save), msg),
-        fold('날짜·기간', ev.confirmed_start ? sumS.label : `${D.nightsLabel(days)} · 날짜 미정`, false,
-          dateTools(() => U.route(), true)),
-        fold('계획 방식', MODES[mode].name, false,
+          h('div', { class: 'row' }, save), msg] },
+        { key: 'dates', icon: '📅', label: '날짜·기간', value: ev.confirmed_start ? D.nightsLabel(days) : '미정', body: () => [
+          h('h2', { text: '날짜·기간' }),
+          h('p', { class: 'sub', text: ev.confirmed_start ? sumS.label : `${D.nightsLabel(days)} · 날짜 미정` }),
+          dateTools(() => U.route(), true)] },
+        { key: 'mode', icon: '🧭', label: '계획 방식', value: MODES[mode].name, body: () => [
+          h('h2', { text: '계획 방식' }),
           modeCards(mode, async k => {
             if (k === mode) return;
             try { await B.updateEvent(ev.id, { plan_mode: k }); markModeSet(); notify(); U.route(); }
-            catch (e) { msg.textContent = '방식을 바꾸지 못했어요: ' + e.message; }
+            catch (e) { modeMsg.textContent = '방식을 바꾸지 못했어요: ' + e.message; }
           }),
-          h('p', { class: 'hint', text: '바꿔도 적어 둔 일정은 그대로 남아요.' })),
-        fold('초대 링크', '', false,
-          h('p', { class: 'hint', text: '링크가 엉뚱한 데 퍼졌을 때 새로 만들면 돼요. 이미 들어온 멤버는 그대로예요.' }), h('div', {}, rotate)),
-        fold('여행 삭제', '', false, h('p', { class: 'hint', text: '일정표, 정산, 다이어리까지 전부 지워져요.' }), h('div', {}, del)),
+          h('p', { class: 'hint', text: '바꿔도 적어 둔 일정은 그대로 남아요.' }), modeMsg] },
+        { key: 'invite', icon: '🔗', label: '초대 링크', body: () => {
+          const rotate = h('button', { class: 'btn small', type: 'button' }, '초대 링크 새로 만들기');
+          rotate.onclick = async () => {
+            if (!await ask({ title: '초대 링크를 새로 만들까요?', body: '지금 링크는 더 이상 열리지 않아요. 이미 들어온 멤버는 그대로예요.', ok: '새로 만들기', danger: false })) return;
+            try { const c = await B.rotateCode(ev.id); go(`#/e/${c}/people`); } catch { rotate.textContent = '실패했어요'; }
+          };
+          const li = h('input', { type: 'text', readonly: true, value: shareUrl(code), 'aria-label': '초대 링크', onfocus: e => e.target.select() });
+          const cp = h('button', { class: 'btn primary small', type: 'button', onclick: () => copyText(shareUrl(code), cp, li) }, '복사');
+          return [h('h2', { text: '초대 링크' }), h('div', { class: 'row' }, h('div', { style: 'flex:1;min-width:200px' }, li), cp),
+            h('p', { class: 'hint', text: '링크가 엉뚱한 데 퍼졌을 때 새로 만들면 돼요. 이미 들어온 멤버는 그대로예요.' }), h('div', {}, rotate)];
+        } },
+        { key: 'delete', icon: '🗑', label: '여행 삭제', danger: true, body: () => {
+          const del = h('button', { class: 'btn solid-danger', type: 'button' }, '이 여행 삭제');
+          del.onclick = async () => {
+            if (!await ask({ title: `'${ev.title}' 여행을 삭제할까요?`, body: '일정표, 정산, 다이어리 글과 사진까지 전부 지워지고 되돌릴 수 없어요.', ok: '여행 삭제' })) return;
+            del.disabled = true;
+            try {
+              const entries = await B.list('diary_entries', ev.id).catch(() => []);
+              await B.deletePhotos(entries.flatMap(r => r.photos || [])).catch(() => {});
+              await B.deleteEvent(ev.id); go('#/');
+            } catch { del.disabled = false; del.textContent = '삭제하지 못했어요'; }
+          };
+          return [h('h2', { text: '여행 삭제' }),
+            h('p', { class: 'sub', text: `'${ev.title}'의 일정표, 날짜 응답, 준비물, 정산, 다이어리 글과 사진이 모두 지워져요. 되돌릴 수 없어요.` }),
+            h('div', {}, del)];
+        } },
       ];
     }
     function alertBox(where, text) { where.prepend(h('div', { class: 'banner err', text })); }

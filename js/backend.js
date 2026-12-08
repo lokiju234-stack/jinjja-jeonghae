@@ -12,8 +12,10 @@
       email: u.email || '',
       name: (m.full_name || m.name || m.nickname || m.preferred_username || (u.email || '').split('@')[0] || '사용자').slice(0, 30),
       provider: (u.app_metadata && u.app_metadata.provider) || 'email',
+      agreed: m.terms_version || null, // 약관·처리방침 동의 기록 (버전)
     };
   }
+  const consentData = () => ({ terms_version: (window.EB_LEGAL || {}).version || 'unknown', terms_agreed_at: new Date().toISOString(), age_over_14: true });
   function makeCode() {
     const a = 'abcdefghjkmnpqrstuvwxyz23456789';
     const buf = new Uint32Array(8);
@@ -105,7 +107,7 @@
       },
       async signUpEmail(name, email, password) {
         const { data, error } = await sb.auth.signUp({
-          email, password, options: { data: { full_name: name }, emailRedirectTo: baseUrl() },
+          email, password, options: { data: { full_name: name, ...consentData() }, emailRedirectTo: baseUrl() },
         });
         if (error) throw new Error(friendlyAuthError(error));
         if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0)
@@ -128,6 +130,11 @@
         user = nameOf(data.user); return user;
       },
       async signOut() { await sb.auth.signOut(); user = null; },
+      async agreeTerms() {
+        const { data, error } = await sb.auth.updateUser({ data: consentData() });
+        if (error) throw new Error(friendlyAuthError(error));
+        user = nameOf(data.user); return user;
+      },
 
       async createEvent(ev) {
         for (let i = 0; i < 4; i++) {
@@ -257,7 +264,7 @@
         return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
       } catch { return 'plain:' + btoa(unescape(encodeURIComponent(s))); }
     }
-    const toUser = u => u && { id: u.id, email: u.email, name: u.name, provider: u.provider };
+    const toUser = u => u && { id: u.id, email: u.email, name: u.name, provider: u.provider, agreed: u.agreed || null };
     const me = () => toUser(db.users.find(u => u.id === db.session));
     const emit = (ev) => { const u = me(); listeners.forEach(fn => fn(ev, u)); };
     window.addEventListener('storage', e => {
@@ -294,7 +301,7 @@
       async signUpEmail(name, email, password) {
         email = email.toLowerCase();
         if (db.users.some(x => x.email === email)) throw new Error('이미 가입된 이메일이에요. 로그인해 주세요.');
-        const u = { id: uuid(), email, name, provider: 'email', pw: await hash(password) };
+        const u = { id: uuid(), email, name, provider: 'email', pw: await hash(password), agreed: consentData().terms_version };
         db.users.push(u); db.session = u.id; save(); emit('SIGNED_IN');
         return delay({ needsConfirm: false });
       },
@@ -302,6 +309,7 @@
       async updatePassword(password) { const u = db.users.find(x => x.id === need().id); u.pw = await hash(password); save(); },
       async updateName(name) { const u = db.users.find(x => x.id === need().id); u.name = name; save(); emit('USER_UPDATED'); return toUser(u); },
       async signOut() { db.session = null; save(); emit('SIGNED_OUT'); },
+      async agreeTerms() { const u = db.users.find(x => x.id === db.session); if (!u) throw new Error('로그인이 필요해요.'); u.agreed = consentData().terms_version; save(); return toUser(u); },
 
       async createEvent(ev) {
         const u = need();
