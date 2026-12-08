@@ -118,6 +118,35 @@
     }
     return kids;
   }
+  // 지우기 같은 되돌릴 수 없는 동작 확인창. 결과는 Promise<boolean>
+  function ask({ title, body = '', ok = '삭제', cancel = '취소', danger = true }) {
+    return new Promise(resolve => {
+      const prevFocus = document.activeElement;
+      let done = false;
+      const finish = v => {
+        if (done) return; done = true;
+        document.removeEventListener('keydown', onKey, true);
+        wrap.classList.add('out');
+        setTimeout(() => wrap.remove(), 140);
+        if (prevFocus && prevFocus.focus) try { prevFocus.focus({ preventScroll: true }); } catch {}
+        resolve(v);
+      };
+      const okBtn = h('button', { class: 'btn ' + (danger ? 'solid-danger' : 'primary'), type: 'button', onclick: () => finish(true) }, ok);
+      const noBtn = h('button', { class: 'btn', type: 'button', onclick: () => finish(false) }, cancel);
+      const box = h('div', { class: 'ask-box', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'ask-t' },
+        h('h2', { id: 'ask-t', class: 'ask-title', text: title }),
+        body ? h('p', { class: 'ask-body', text: body }) : null,
+        h('div', { class: 'ask-btns' }, noBtn, okBtn));
+      const wrap = h('div', { class: 'ask-wrap', onclick: e => { if (e.target === wrap) finish(false); } }, box);
+      const onKey = e => {
+        if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+        else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === okBtn ? noBtn : okBtn).focus(); }
+      };
+      document.addEventListener('keydown', onKey, true);
+      document.body.append(wrap);
+      (danger ? noBtn : okBtn).focus();
+    });
+  }
   function copyText(text, btn, fallbackEl) {
     const label = btn.textContent;
     const done = () => { btn.textContent = '복사됨 ✓'; setTimeout(() => { btn.textContent = label; }, 1600); };
@@ -368,7 +397,7 @@
       items.length ? h('div', { class: 'cards' }, items.map(card)) : h('div', { class: 'empty' }, empty));
     list.replaceWith(
       section('내가 만든 여행', owned, ['아직 만든 여행이 없어요. ', h('a', { href: '#/new' }, '첫 여행 만들기')]),
-      section('초대받은 여행', joined, '친구에게 받은 초대 링크로 들어가면 여기에 모여요.'));
+      section('초대받은 여행', joined, '초대 링크로 들어간 여행이 여기 모여요.'));
   }
 
   // ───────── new trip ─────────
@@ -390,8 +419,8 @@
 
     const modes = [
       ['poll', '날짜 투표로 정하기', '후보 기간을 정하면 멤버들이 안 되는 날을 표시하고, 모두 되는 날을 추천해요.'],
-      ['fixed', '날짜가 이미 정해졌어요', '여행 날짜를 바로 넣고 일정표부터 함께 짜요.'],
-      ['undecided', '날짜는 미정, 계획부터', '며칠짜리인지만 정하고 계획을 먼저 짜요. 날짜는 나중에 투표하거나 확정할 수 있어요.'],
+      ['fixed', '날짜가 이미 정해졌어요', '날짜가 정해졌으면 바로 넣고 일정표부터 짜요.'],
+      ['undecided', '날짜는 미정, 계획부터', '며칠짜리인지만 정하고 계획부터 짜요. 날짜는 나중에 정해도 돼요.'],
     ];
     const modeBox = h('div', { class: 'mode-pick', role: 'radiogroup', 'aria-label': '날짜 정하는 방식' });
     const lenSeg = h('div', { class: 'lens', role: 'group', 'aria-label': '여행 길이' });
@@ -423,7 +452,7 @@
 
     const form = h('form', { class: 'panel', novalidate: true, style: 'max-width:680px;width:100%;margin:0 auto' },
       h('div', {}, h('div', { class: 'eyebrow', text: '방장' }), h('h1', { text: '새 여행 만들기' }),
-        h('p', { class: 'sub', text: '여행을 만들면 초대 링크가 생겨요. 링크로 들어온 친구들과 날짜, 일정표, 준비물, 정산, 다이어리를 함께 써요.' })),
+        h('p', { class: 'sub', text: '만들면 초대 링크가 생겨요.' })),
       h('label', { class: 'f' }, '여행 이름', title),
       h('label', { class: 'f' }, '소개 (선택)', desc),
       h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '날짜는 어떻게 정할까요?' }), modeBox),
@@ -499,7 +528,7 @@
         me = null; store.del(window.EB.RETURN_KEY); renderNav();
         setPage(h('div', { class: 'auth' }, h('div', { class: 'panel' },
           h('h1', { text: '탈퇴가 완료됐어요' }),
-          h('p', { class: 'sub', text: '그동안 이용해 주셔서 고마워요. 계정과 데이터를 모두 지웠어요.' }),
+          h('p', { class: 'sub', text: '탈퇴했어요. 계정과 데이터를 모두 지웠어요.' }),
           h('a', { class: 'btn', href: '#/' }, '처음으로'))));
       } catch (ex) { delErr.textContent = ex.message || '탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.'; delErr.hidden = false; delBtn.disabled = false; delBtn.textContent = '회원 탈퇴'; }
     });
@@ -538,7 +567,7 @@
       nights: store.get('eb-n-' + code, ev.default_nights),
       startDows: new Set(store.get('eb-dows-' + code, [0, 1, 2, 3, 4, 5, 6])),
       required: new Set(store.get('eb-req-' + code, [])),
-      selected: null, highlight: null, delArmed: false, alive: true,
+      selected: null, highlight: null, alive: true,
     };
     const isOwner = () => me && S.ev.owner_id === me.id;
     const readOnly = () => S.ev.closed;
@@ -592,7 +621,7 @@
 
     put(
       h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' },
-        h('p', { class: 'hint', style: 'max-width:60ch', text: '각자 안 되는 날(또는 되는 날)을 표시하면 모두가 되는 날을 추천해요. 방장은 추천 날짜를 골라 "이 날짜로 확정"하면 일정표가 그 날짜로 맞춰져요.' }),
+        h('p', { class: 'hint', style: 'max-width:60ch', text: '각자 안 되는 날을 표시하면 다 같이 되는 날을 추천해요. 방장이 날짜를 확정하면 일정표에 바로 반영돼요.' }),
         ownerBox),
       closedBanner,
       h('div', { class: 'cols' },
@@ -609,7 +638,7 @@
           mySum,
           h('label', { class: 'f' }, '메모 (선택)', note),
           h('div', { class: 'row', style: 'justify-content:space-between' },
-            h('span', { class: 'hint', text: '표시하면 바로 저장되고 다른 사람 화면에도 반영돼요.' }), delBtn)),
+            h('span', { class: 'hint', text: '누르면 바로 저장돼요.' }), delBtn)),
         h('section', { class: 'panel', 'aria-labelledby': 'h-res' },
           h('div', { class: 'panel-head' }, h('h2', { id: 'h-res', text: '추천 날짜' }), respCount),
           whoAll,
@@ -622,7 +651,7 @@
           h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn),
           copyFallback,
           h('div', { style: 'display:grid;gap:10px' },
-            h('span', { class: 'eyebrow', text: '날짜별 가능 인원 · 마우스를 올리거나 누르면 누가 되는지 보여요' }),
+            h('span', { class: 'eyebrow', text: '날짜별 가능 인원 · 누르면 누가 되는지 보여요' }),
             heatCal,
             h('div', { class: 'legend' },
               h('span', {}, h('i', { class: 'grad' }), '가능 인원 비율'),
@@ -764,7 +793,7 @@
       for (const el of [nick, note, qWeekend, qWeekday, qHoliday, qClear, modeNo, modeOk]) el.disabled = ro;
       const exists = !!(S.entries[editingRowId()] && (S.editingKey !== 'me' || S.myRowId));
       delBtn.hidden = ro || !exists;
-      delBtn.textContent = S.delArmed ? '정말 삭제할까요? 한 번 더 누르기' : (S.editingKey === 'me' ? '내 응답 삭제' : '이 사람 응답 삭제');
+      delBtn.textContent = S.editingKey === 'me' ? '내 응답 삭제' : '이 사람 응답 삭제';
       renderWho();
     }
     function renderWho() {
@@ -797,7 +826,7 @@
 
     function switchTo(key) {
       if (S.saveTimer) { clearTimeout(S.saveTimer); flush(S.editingKey); }
-      S.editingKey = key; S.delArmed = false;
+      S.editingKey = key;
       const src = S.entries[editingRowId()];
       S.draft = src ? { display_name: key === 'me' ? (src.display_name || '') : src.display_name, rest: src.rest || 'ok', days: clone(src.days || {}), note: src.note || '' } : blankDraft();
       S.brush = S.draft.rest === 'ok' ? 'no' : 'ok';
@@ -842,8 +871,10 @@
     nick.addEventListener('input', onText);
     note.addEventListener('input', onText);
     delBtn.onclick = async () => {
-      if (!S.delArmed) { S.delArmed = true; renderEditor(); setTimeout(() => { if (S.delArmed) { S.delArmed = false; renderEditor(); } }, 4000); return; }
-      S.delArmed = false; clearTimeout(S.saveTimer); S.saveTimer = null;
+      const mine = S.editingKey === 'me';
+      const who = mine ? '' : (S.draft.display_name || '이 사람');
+      if (!await ask({ title: mine ? '내 응답을 지울까요?' : `${who} 응답을 지울까요?`, body: '표시한 날짜가 모두 사라져요.' })) return;
+      clearTimeout(S.saveTimer); S.saveTimer = null;
       const id = editingRowId();
       try { await S.chain; await B.deleteResponse(id); setSave('삭제됨'); B.notify(code); }
       catch { setSave('삭제하지 못했어요', true); }
@@ -894,7 +925,7 @@
 
       recBox.replaceChildren();
       if (!ids.length) {
-        recBox.append(h('div', { class: 'empty' }, '아직 응답이 없어요.', h('br'), '링크를 공유하고, 내 일정부터 표시해 보세요.'));
+        recBox.append(h('div', { class: 'empty' }, '아직 응답이 없어요.', h('br'), '내 일정부터 표시해 보세요.'));
       } else {
         const recs = rank(ids).slice(0, 6);
         if (!recs.length) recBox.append(h('div', { class: 'empty', text: '고른 시작 요일로 가능한 날짜가 없어요.' }));
@@ -971,7 +1002,7 @@
     }
 
     function renderMatrix(ids) {
-      if (!ids.length) { mxBox.replaceChildren(h('div', { class: 'empty', text: '응답이 모이면 사람별·날짜별 표가 여기에 나타나요.' })); return; }
+      if (!ids.length) { mxBox.replaceChildren(h('div', { class: 'empty', text: '아직 응답이 없어요.' })); return; }
       const head = h('tr', {}, h('th', { class: 'namecell' }, h('span', { class: 'eyebrow', text: '필수 · 이름' })));
       S.dates.forEach((d, i) => {
         const dt = D.parse(d), w = dt.getDay();
@@ -1015,7 +1046,7 @@
         if (r.maybe.length) t += ` / 애매: ${names(r.maybe)}`;
         lines.push(t);
       });
-      lines.push('', '아직 안 한 사람은 여기서 표시해 주세요 👉 ' + shareUrl(code));
+      lines.push('', '아직 안 한 사람 여기서 👉 ' + shareUrl(code));
       copyText(lines.join('\n'), copyBtn, copyFallback);
     };
 
@@ -1093,7 +1124,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 

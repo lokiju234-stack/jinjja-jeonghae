@@ -747,3 +747,17 @@ button.sk-seg:hover{border-color:var(--sc)}
 .lens-custom{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;font-size:13px;font-weight:600;color:var(--muted)}
 .lens-custom input{width:58px!important;padding:4px 6px!important;font-size:13.5px;text-align:center}
 .lens-custom.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .12)}
+
+/* 확인창 (v24) */
+.btn.solid-danger{background:var(--no);border-color:var(--no);color:#fff}
+.btn.solid-danger:hover{filter:brightness(.94)}
+.ask-wrap{position:fixed;inset:0;z-index:1000;background:rgb(10 16 26 / .45);display:grid;place-items:center;padding:20px;animation:ask-in .14s ease-out}
+.ask-wrap.out{opacity:0;transition:opacity .14s}
+.ask-box{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(360px,100%);display:grid;gap:8px;box-shadow:0 18px 50px rgb(0 0 0 / .25);animation:ask-pop .16s ease-out}
+.ask-title{font-size:17px;margin:0;line-height:1.4}
+.ask-body{margin:0;color:var(--muted);font-size:14px;white-space:pre-line}
+.ask-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.ask-btns .btn{min-width:76px}
+@keyframes ask-in{from{opacity:0}}
+@keyframes ask-pop{from{transform:translateY(6px) scale(.98);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ask-wrap,.ask-box{animation:none}}
