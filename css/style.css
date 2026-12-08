@@ -761,3 +761,21 @@ button.sk-seg:hover{border-color:var(--sc)}
 @keyframes ask-in{from{opacity:0}}
 @keyframes ask-pop{from{transform:translateY(6px) scale(.98);opacity:0}}
 @media (prefers-reduced-motion:reduce){.ask-wrap,.ask-box{animation:none}}
+
+/* 정리된 설정 · 한 줄 요약 (v25) */
+.pm-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--muted);padding:2px 4px}
+.pm-line .pm-role{color:var(--muted);font-size:13.5px;flex:1;min-width:200px}
+.pm-line .linkbtn{font-size:13px}
+.set-h{font-size:15px;margin:8px 2px 0;color:var(--muted);font-weight:700}
+.set-fold{padding:0;gap:0}
+.set-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:15px 18px;font-size:15px}
+.set-fold>summary::-webkit-details-marker{display:none}
+.set-fold>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-left:6px;transition:transform .15s}
+.set-fold[open]>summary::after{transform:rotate(-135deg)}
+.set-val{margin-left:auto;color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+.set-fold[open]>summary{border-bottom:1px solid var(--line)}
+.set-fold>:not(summary){margin:0 18px}
+.set-fold>:nth-child(2){margin-top:16px}
+.set-fold>:last-child{margin-bottom:18px}
+.set-fold[open]{gap:14px}
+.ctrls.fold>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}

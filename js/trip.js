@@ -105,6 +105,24 @@
     const dayLabel = i => `${i + 1}일차` + (dayDate(i) ? ' · ' + D.short(dayDate(i)) : '');
     const notify = () => B.notify(code);
 
+    const MODES = {
+      owner: { name: '나빼고 다 P예요', tag: '방장이 다 짜요', desc: '방장이 일정을 다 짜고, 멤버는 댓글로 의견만 내요.' },
+      together: { name: '다같이 정해요', tag: '후보 올리고 투표', desc: '방장이 지역별 뼈대를 잡고, 세부 일정은 다 같이 후보로 올려 투표해요.' },
+      zones: { name: '구역을 나눠요', tag: '구역별 담당', desc: '방장이 구역을 나눠 담당을 정하면, 각자 맡은 구역을 짜 와요.' },
+      free: { name: '자유롭게 정해요', tag: '누구나 편집', desc: '뼈대부터 세부 일정까지 누구나 짤 수 있어요.' },
+    };
+    const MODE_SET_KEY = 'eb-mode-set-' + ev.id; // 방장이 계획 방식을 한 번 골랐는지 (이 기기)
+    const markModeSet = () => { try { localStorage.setItem(MODE_SET_KEY, '1'); } catch {} };
+    const modeSet = () => { try { return !!localStorage.getItem(MODE_SET_KEY); } catch { return true; } };
+    function modeCards(cur, onPick) {
+      return h('div', { class: 'mode-pick plan-mode-pick', role: 'radiogroup', 'aria-label': '계획 방식' },
+        Object.entries(MODES).map(([k, m], n) => h('button', {
+          type: 'button', role: 'radio', class: 'mode-card plan-mode-card', 'aria-checked': String(k === cur), onclick: () => onPick(k)
+        }, h('b', {}, h('span', { class: 'pm-no', text: String(n + 1) }), m.name), h('span', { text: m.desc }))));
+    }
+    const settingsLink = (label = '설정에서 바꾸기') => h('a', { class: 'linkbtn', href: `#/e/${code}/people` }, label);
+
+
     // ── 머리말: 제목, 날짜 요약, 초대
     const sum = D.tripSummary(ev);
     const inviteText = () => `[${ev.title}] 날짜랑 일정 여기서 같이 정하자\n${shareUrl(code)}`;
@@ -223,12 +241,13 @@
       mount(top, pollBox);
       if (ev.confirmed_start) {
         top.append(h('div', { class: 'banner info row', style: 'justify-content:space-between' },
-          h('span', {}, h('b', { text: '여행 날짜 확정: ' }), D.rangeText(ev.confirmed_start, ev.confirmed_end)),
+          h('span', {}, h('b', { text: '여행 날짜 확정: ' }), D.rangeText(ev.confirmed_start, ev.confirmed_end),
+            isOwner ? h('span', { class: 'hint' }, ' · ', settingsLink()) : null),
           h('a', { class: 'btn small', href: `#/e/${code}/plan` }, '일정표 짜러 가기')));
       }
       if (ev.date_mode === 'poll' && ev.start_date) {
-        if (isOwner) top.append(h('details', { class: 'panel dd-panel', open: !ev.confirmed_start || null },
-          h('summary', {}, h('b', { text: ev.confirmed_start ? '날짜 직접 바꾸기' : '날짜 직접 정하기' }),
+        if (isOwner && !ev.confirmed_start) top.append(h('details', { class: 'panel dd-panel' },
+          h('summary', {}, h('b', { text: '날짜 직접 정하기' }),
             h('span', { class: 'hint', text: ' · 추천에 없는 날짜도 돼요' })),
           directDates(() => go(`#/e/${code}/plan`))));
         U.datePoll(code, false, {
@@ -238,17 +257,18 @@
         return;
       }
       // 투표 없이 쓰는 여행: 날짜 확정 또는 투표 시작
+      if (ev.confirmed_start) return;
       pollBox.append(h('section', { class: 'panel' },
-        h('h2', { text: ev.confirmed_start ? '날짜가 정해졌어요' : '아직 날짜를 정하지 않았어요' }),
-        h('p', { class: 'sub', text: ev.confirmed_start ? '날짜를 바꾸거나 멤버들에게 다시 투표를 받을 수 있어요.' : `${D.nightsLabel(days)} 여행이에요. 날짜를 바로 정하거나, 멤버들한테 되는 날을 물어보세요.` }),
-        isOwner ? dateTools() : h('p', { class: 'hint', text: '날짜는 방장이 정해요. 일정표부터 먼저 짜도 돼요.' })));
+        h('h2', { text: '아직 날짜를 정하지 않았어요' }),
+        h('p', { class: 'sub', text: `${D.nightsLabel(days)} 여행이에요. 날짜를 바로 정하거나, 멤버들한테 되는 날을 물어보세요.` }),
+        isOwner ? dateTools(() => go(`#/e/${code}/plan`)) : h('p', { class: 'hint', text: '날짜는 방장이 정해요. 일정표부터 먼저 짜도 돼요.' })));
     }
-    function dateTools() {
+    function dateTools(onDone, pollFolded) {
       const ps = h('input', { type: 'date', id: 'dt-pstart', value: D.addDays(D.today(), 7) });
       const pe = h('input', { type: 'date', id: 'dt-pend', value: D.addDays(D.today(), 37) });
       const err = h('p', { class: 'err-text', hidden: true });
       const fail = m => { err.textContent = m; err.hidden = false; };
-      const pollBtn = h('button', { class: 'btn small', type: 'button' }, '이 기간으로 날짜 투표 시작');
+      const pollBtn = h('button', { class: 'btn small', type: 'button' }, ev.date_mode === 'poll' ? '이 기간으로 투표 다시 받기' : '이 기간으로 날짜 투표 시작');
       pollBtn.onclick = async () => {
         err.hidden = true;
         if (!ps.value || !pe.value || pe.value < ps.value) return fail('후보 기간을 확인해 주세요.');
@@ -262,13 +282,15 @@
       const clearBtn = ev.confirmed_start ? h('button', { class: 'btn small ghost', type: 'button', onclick: async () => {
         await B.updateEvent(ev.id, { date_mode: 'undecided', confirmed_start: null, confirmed_end: null, trip_days: days }); notify(); U.route();
       } }, '날짜 미정으로 되돌리기') : null;
+      const pollBody = [h('div', { class: 'grid2' }, h('label', { class: 'f' }, '후보 시작일', ps), h('label', { class: 'f' }, '후보 종료일', pe)),
+        h('div', { class: 'row' }, pollBtn)];
       return h('div', { style: 'display:grid;gap:16px' },
-        h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '날짜 바로 정하기' }),
-          directDates(() => go(`#/e/${code}/plan`)),
+        h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: ev.confirmed_start ? '날짜 바꾸기' : '날짜 바로 정하기' }),
+          directDates(onDone),
           clearBtn ? h('div', { class: 'row' }, clearBtn) : null),
-        h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '멤버들에게 되는 날 받기' }),
-          h('div', { class: 'grid2' }, h('label', { class: 'f' }, '후보 시작일', ps), h('label', { class: 'f' }, '후보 종료일', pe)),
-          h('div', { class: 'row' }, pollBtn)),
+        pollFolded
+          ? h('details', { class: 'ctrls fold' }, h('summary', {}, '멤버들에게 되는 날 다시 받기'), ...pollBody)
+          : h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '멤버들에게 되는 날 받기' }), ...pollBody),
         err);
     }
 
@@ -276,12 +298,6 @@
     async function tabPlan() {
       const SEG_COLORS = { green: '초록', blue: '파랑', amber: '노랑', red: '빨강', purple: '보라', teal: '청록' };
       const SEG_VAR = { green: 'var(--ok)', blue: 'var(--accent)', amber: 'var(--maybe)', red: 'var(--no)', purple: '#7c5cd6', teal: '#1a9aa6' };
-      const MODES = {
-        owner: { name: '나빼고 다 P예요', tag: '방장이 다 짜요', desc: '방장이 일정을 다 짜고, 멤버는 댓글로 의견만 내요.' },
-        together: { name: '다같이 정해요', tag: '후보 올리고 투표', desc: '방장이 지역별 뼈대를 잡고, 세부 일정은 다 같이 후보로 올려 투표해요.' },
-        zones: { name: '구역을 나눠요', tag: '구역별 담당', desc: '방장이 구역을 나눠 담당을 정하면, 각자 맡은 구역을 짜 와요.' },
-        free: { name: '자유롭게 정해요', tag: '누구나 편집', desc: '뼈대부터 세부 일정까지 누구나 짤 수 있어요.' },
-      };
       const mode = MODES[ev.plan_mode] ? ev.plan_mode : 'free';
       const STEPS = [['all', '전체 보기'], ['skeleton', '① 뼈대 세우기'], ['fill', '② 일정 채우기']]
         .concat(mode === 'together' ? [['vote', '③ 후보 고르기']] : [], [['idea', '아이디어 보관함']]);
@@ -314,23 +330,18 @@
       const segBox = h('div', { class: 'seg-editor' });
       const skeletonPanel = h('section', { class: 'panel' },
         h('div', { class: 'panel-head' }, h('h2', { text: '여행 뼈대' }), h('span', { class: 'hint', text: '예: 1~3일차 서울, 3~5일차 부산' })),
-        h('p', { class: 'hint', text: canSkeleton
-          ? '며칠째에 어느 지역에 있을지 정해요. 이동하는 날은 두 구간에 겹쳐도 돼요.' + (mode === 'zones' ? ' 담당을 정하면 그 사람이 그 구간을 짜요.' : '')
-          : '뼈대는 방장이 세워요.' }),
+        !canSkeleton ? h('p', { class: 'hint', text: '뼈대는 방장이 세워요.' }) : mode === 'zones' ? h('p', { class: 'hint', text: '구간마다 담당을 정하면 그 사람이 그 구간을 짜요.' }) : null,
         segBox);
       const grid = h('div', { class: 'plan-grid' });
       const ideaBox = h('div');
-      const dateLine = h('div', { class: 'plan-dates' });
-      const dateBox = h('div', { class: 'plan-datebox', hidden: true });
-      const statsPanel = h('div', { class: 'panel' }, totalBox, dateLine, dateBox);
+      const statsPanel = h('div', { class: 'panel' }, totalBox);
       const copyBtn = h('button', { class: 'btn small', type: 'button' }, '일정표 텍스트 복사');
-      const icsBtn = h('button', { class: 'btn small', type: 'button', disabled: !ev.confirmed_start, title: ev.confirmed_start ? '' : '날짜가 확정되면 쓸 수 있어요' }, '휴대폰 캘린더에 넣기');
+      const icsBtn = h('button', { class: 'btn small', type: 'button', disabled: !ev.confirmed_start, title: ev.confirmed_start ? '시간을 적은 일정은 30분 전에 알림이 와요' : '날짜가 확정되면 쓸 수 있어요' }, '휴대폰 캘린더에 넣기');
       const copyFb = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 일정표' });
       const toast = h('div', { class: 'plan-toast', role: 'status', 'aria-live': 'polite', hidden: true });
       const dock = h('div', { class: 'dock', role: 'toolbar', 'aria-label': '일정 만들기 도구' });
       const root = h('div', { class: 'plan-root' + (isOwner || mode !== 'owner' ? ' has-dock' : '') }, statsPanel, modeBox, toolbar, skeletonPanel, grid, ideaBox,
         h('div', { class: 'row', style: 'justify-content:flex-end' }, icsBtn, copyBtn),
-        h('p', { class: 'hint', style: 'text-align:right', text: ev.confirmed_start ? '시간을 적은 일정은 30분 전에 알림이 와요.' : '날짜가 확정되면 캘린더에 넣을 수 있어요.' }),
         copyFb, toast, isOwner || mode !== 'owner' ? dock : null);
       mount(root);
       const outside = e => { const v = toolbar.querySelector('.pt-view[open]'); if (v && !v.contains(e.target)) v.open = false; };
@@ -342,7 +353,7 @@
       const openForms = new Set();
       const openThreads = new Set();
       const collapsed = new Set();
-      let segFormOpen = false, modeOpen = false, drag = null;
+      let segFormOpen = false, drag = null;
       let active = null; // 도구 막대로 일정을 넣을 날 ('0','1',…, 'idea')
       const addOpeners = new Map();
       const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.thread form') && a.value); };
@@ -415,22 +426,23 @@
         return '누구나 뼈대부터 일정까지 짤 수 있어요.';
       }
       function renderMode() {
-        const cards = Object.entries(MODES).map(([k, m], n) => h('button', {
-          type: 'button', role: 'radio', class: 'mode-card plan-mode-card', 'aria-checked': String(k === mode),
-          onclick: async () => {
-            if (k === mode) { modeOpen = false; renderMode(); return; }
-            try { await B.updateEvent(ev.id, { plan_mode: k }); ev.plan_mode = k; notify(); U.route(); }
-            catch (e) { say('방식을 바꾸지 못했어요: ' + e.message); }
-          } }, h('b', {}, h('span', { class: 'pm-no', text: String(n + 1) }), m.name), h('span', { text: m.desc })));
-        const showPicker = isOwner && (modeOpen || (!items.length && !segs.length && !ev.plan_mode_seen));
-        put(modeBox, 
-          h('div', { class: 'panel-head' },
-            h('div', {}, h('div', { class: 'eyebrow', text: '계획 방식' }),
-              h('h2', { class: 'pm-title' }, MODES[mode].name, h('span', { class: 'pm-tag', text: MODES[mode].tag }))),
-            isOwner ? h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(showPicker), onclick: () => { modeOpen = !showPicker; ev.plan_mode_seen = true; renderMode(); } }, showPicker ? '닫기' : '방식 바꾸기') : null),
-          h('p', { class: 'pm-role', text: myRole() }),
-          showPicker ? h('div', { class: 'mode-pick plan-mode-pick', role: 'radiogroup', 'aria-label': '계획 방식' }, cards) : null,
-          showPicker ? h('p', { class: 'hint', text: '언제든 바꿀 수 있고, 적어 둔 일정은 그대로 남아요.' }) : null);
+        // 처음 한 번만 여기서 고르고, 그 뒤로는 한 줄 요약 (바꾸기는 멤버·설정에서)
+        if (isOwner && !modeSet() && !items.length && !segs.length) {
+          modeBox.className = 'panel plan-mode';
+          put(modeBox,
+            h('div', {}, h('div', { class: 'eyebrow', text: '먼저 정해 주세요' }), h('h2', { text: '계획을 어떻게 짤까요?' })),
+            modeCards(mode, async k => {
+              try { if (k !== mode) await B.updateEvent(ev.id, { plan_mode: k }); markModeSet(); ev.plan_mode = k; notify(); U.route(); }
+              catch (e) { say('방식을 바꾸지 못했어요: ' + e.message); }
+            }),
+            h('p', { class: 'hint', text: '나중에 멤버·설정에서 바꿀 수 있어요.' }));
+          return;
+        }
+        modeBox.className = 'pm-line';
+        put(modeBox,
+          h('span', { class: 'pm-tag', title: MODES[mode].desc, text: MODES[mode].name }),
+          h('span', { class: 'pm-role', text: myRole() }),
+          isOwner ? settingsLink('방식 바꾸기') : null);
       }
 
       // ═════ 도구 막대: 단계 버튼, 일차 바로가기, 보기 설정
@@ -508,12 +520,8 @@
             DOCK_CATS.map(([k, n]) => h('button', {
               type: 'button', class: 'dock-btn', disabled: !allowed, title: allowed ? `${label}에 ${n} 추가` : why, onclick: () => openAdd(active, k)
             }, h('i', { class: 'dk cat-' + k }), n))),
-          canSkeleton || isOwner ? h('div', { class: 'dock-more' },
-            canSkeleton ? h('button', { type: 'button', class: 'dock-btn', disabled: active === 'idea', title: '이 날부터 지역 구간 추가', onclick: () => openSegForm(null, dayIdx) }, h('i', { class: 'dk dk-seg' }), '지역') : null,
-            isOwner ? h('button', { type: 'button', class: 'dock-btn', title: '여행 날짜·기간 정하기', onclick: () => {
-              dateBox.hidden = false; dateBox.replaceChildren(directDates(() => U.route())); render();
-              statsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            } }, h('i', { class: 'dk dk-date' }), '날짜') : null) : null);
+          canSkeleton ? h('div', { class: 'dock-more' },
+            h('button', { type: 'button', class: 'dock-btn', disabled: active === 'idea', title: '이 날부터 지역 구간 추가', onclick: () => openSegForm(null, dayIdx) }, h('i', { class: 'dk dk-seg' }), '지역')) : null);
       }
 
       function render() {
@@ -527,15 +535,6 @@
             h('span', {}, '예상 비용 ', h('b', { text: won(total) })),
             members.length > 1 ? h('span', {}, '1인당 ', h('b', { text: won(Math.round(total / members.length)) })) : null,
             h('span', {}, '완료 ', h('b', { text: `${done}/${items.length}` }))));
-        const sumD = D.tripSummary(ev);
-        put(dateLine,
-          h('span', { class: 'badge ' + (ev.confirmed_start ? 'ok' : ''), text: sumD.status }),
-          h('span', { text: ev.confirmed_start ? sumD.label : `${D.nightsLabel(days)} · 날짜 미정` }),
-          isOwner ? h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(!dateBox.hidden), onclick: () => {
-            dateBox.hidden = !dateBox.hidden;
-            if (!dateBox.hidden) dateBox.replaceChildren(directDates(() => U.route()));
-            render();
-          } }, dateBox.hidden ? (ev.confirmed_start ? '날짜·기간 바꾸기' : '날짜·기간 정하기') : '닫기') : null);
         renderMode();
         renderToolbar();
         renderDock();
@@ -1345,7 +1344,7 @@
         h('section', { class: 'panel' }, h('h2', { text: `멤버 ${members.length}명` }), memberList,
           h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1;min-width:180px' }, '이 여행에서 내 이름', myName), h('div', { style: 'align-self:flex-end' }, nameBtn), nameMsg)),
       ];
-      if (isOwner) sections.push(ownerSettings());
+      if (isOwner) sections.push(...ownerSettings());
       else {
         const leave = h('button', { class: 'btn danger small', type: 'button' }, '여행에서 나가기');
         leave.onclick = async () => {
@@ -1359,15 +1358,12 @@
     function ownerSettings() {
       const t = h('input', { type: 'text', maxlength: '60', value: ev.title });
       const ds = h('textarea', { rows: '2', maxlength: '500', value: ev.description || '' });
-      const nd = h('input', { type: 'number', min: '1', max: '60', value: String(days), style: 'max-width:100px', disabled: !!ev.confirmed_start });
       const msg = h('p', { class: 'hint' });
       const save = h('button', { class: 'btn primary small', type: 'button' }, '저장');
       save.onclick = async () => {
         const title = t.value.trim(); if (!title) { msg.textContent = '여행 이름을 적어 주세요.'; return; }
-        const patch = { title, description: ds.value.trim() };
-        if (!ev.confirmed_start) { const n = parseInt(nd.value, 10); if (n >= 1 && n <= 60) patch.trip_days = n; }
         save.disabled = true;
-        try { await B.updateEvent(ev.id, patch); notify(); U.route(); } catch (e) { msg.textContent = '저장하지 못했어요: ' + e.message; save.disabled = false; }
+        try { await B.updateEvent(ev.id, { title, description: ds.value.trim() }); notify(); U.route(); } catch (e) { msg.textContent = '저장하지 못했어요: ' + e.message; save.disabled = false; }
       };
       const rotate = h('button', { class: 'btn small', type: 'button' }, '초대 링크 새로 만들기');
       rotate.onclick = async () => {
@@ -1384,13 +1380,28 @@
           await B.deleteEvent(ev.id); go('#/');
         } catch { del.disabled = false; del.textContent = '삭제하지 못했어요'; }
       };
-      return h('section', { class: 'panel' }, h('h2', { text: '방장 설정' }),
-        h('label', { class: 'f' }, '여행 이름', t), h('label', { class: 'f' }, '소개', ds),
-        h('label', { class: 'f' }, ev.confirmed_start ? '여행 일수 (날짜 탭에서 바꿔요)' : '여행 일수', nd),
-        h('div', { class: 'row' }, save), msg,
-        h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '초대 링크' }),
+      const sumS = D.tripSummary(ev);
+      const mode = MODES[ev.plan_mode] ? ev.plan_mode : 'free';
+      const fold = (title, value, open, ...body) => h('details', { class: 'panel set-fold', open: open || null },
+        h('summary', {}, h('b', { text: title }), h('span', { class: 'set-val', text: value })), ...body);
+      return [
+        h('h2', { class: 'set-h', text: '여행 설정' }),
+        fold('여행 이름·소개', ev.title, false,
+          h('label', { class: 'f' }, '여행 이름', t), h('label', { class: 'f' }, '소개', ds),
+          h('div', { class: 'row' }, save), msg),
+        fold('날짜·기간', ev.confirmed_start ? sumS.label : `${D.nightsLabel(days)} · 날짜 미정`, false,
+          dateTools(() => U.route(), true)),
+        fold('계획 방식', MODES[mode].name, false,
+          modeCards(mode, async k => {
+            if (k === mode) return;
+            try { await B.updateEvent(ev.id, { plan_mode: k }); markModeSet(); notify(); U.route(); }
+            catch (e) { msg.textContent = '방식을 바꾸지 못했어요: ' + e.message; }
+          }),
+          h('p', { class: 'hint', text: '바꿔도 적어 둔 일정은 그대로 남아요.' })),
+        fold('초대 링크', '', false,
           h('p', { class: 'hint', text: '링크가 엉뚱한 데 퍼졌을 때 새로 만들면 돼요. 이미 들어온 멤버는 그대로예요.' }), h('div', {}, rotate)),
-        h('div', { class: 'ctrls danger-zone' }, h('span', { class: 'eyebrow', text: '주의' }), h('div', {}, del)));
+        fold('여행 삭제', '', false, h('p', { class: 'hint', text: '일정표, 정산, 다이어리까지 전부 지워져요.' }), h('div', {}, del)),
+      ];
     }
     function alertBox(where, text) { where.prepend(h('div', { class: 'banner err', text })); }
   }
