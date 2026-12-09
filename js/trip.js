@@ -149,7 +149,7 @@
       }, isLocked(k) ? h('span', { class: 'tab-lock', 'aria-label': '잠김', text: '🔒' }) : null, label)));
     const body = h('div', { class: 'tab-body' });
     setPage(
-      h('section', { class: 'panel ev-head' },
+      h('section', { class: 'panel ev-head' + (tab === 'home' && !focus ? '' : ' compact') },
         justCreated ? h('div', { class: 'banner info' }, h('b', { text: '여행을 만들었어요. ' }), '초대 링크를 단톡방에 올려 주세요.') : null,
         h('div', {},
           h('div', { class: 'eyebrow', text: `방장 ${ev.owner_name || ''} · 멤버 ${members.length}명` }),
@@ -157,7 +157,7 @@
           h('div', { class: 'row', style: 'gap:8px;margin-top:6px' },
             h('span', { class: 'badge ' + (sum.status === '확정' ? 'ok' : ''), text: sum.status }),
             h('span', { class: 'sub', style: 'margin:0', text: sum.label }))),
-        ev.description ? h('p', { class: 'ev-desc', text: ev.description }) : null,
+        ev.description && tab === 'home' && !focus ? h('p', { class: 'ev-desc', text: ev.description }) : null,
         focus && !isOwner ? null : h('a', { class: 'btn small ghost ev-gear', href: `#/e/${code}/people`, title: '설정', 'aria-label': '여행 설정' }, h('span', { 'aria-hidden': 'true', text: '⚙' }), ' 설정'),
         focus && !isOwner ? null : h('details', { class: 'invite', open: justCreated || null },
           h('summary', {}, '친구 초대하기'),
@@ -179,13 +179,12 @@
     function focusDates() {
       refresh = null;
       tabDates(true);
-      body.prepend(h('section', { class: 'panel focus-intro' },
-        h('div', { class: 'eyebrow', text: '먼저 할 일' }),
-        h('h2', { text: isOwner ? '여행 날짜부터 정해요' : '되는 날부터 알려 주세요' }),
-        h('p', { class: 'sub', text: isOwner
-          ? '날짜를 확정하면 일정표·준비물·정산·다이어리 메뉴가 생겨요. 아직 친구를 안 불렀다면 위의 "친구 초대하기"로 먼저 초대해 주세요.'
-          : '아래 달력에서 안 되는 날만 눌러 주세요. 다 표시하고 맨 아래 "다 표시했어요"를 누르면 나머지 메뉴가 생겨요.' }),
-        isOwner ? h('p', { class: 'hint' }, '순서 없이 모든 메뉴를 바로 쓰려면 ', settingsLink('진행 순서 바꾸기')) : null));
+      body.prepend(isOwner
+        ? h('div', { class: 'banner info focus-line' },
+          h('span', {}, h('b', { text: '먼저 여행 날짜부터 정해요. ' }), '확정하면 일정표·준비물·정산·다이어리 메뉴가 생겨요.'),
+          settingsLink('진행 순서 바꾸기'))
+        : h('div', { class: 'banner info focus-line' },
+          h('span', {}, h('b', { text: '먼저 되는 날부터 알려 주세요. ' }), '달력에서 안 되는 날만 누르고, 맨 아래 "다 표시했어요"를 누르면 나머지 메뉴가 생겨요.')));
       if (isOwner) return;
       const done = h('button', { class: 'btn primary big', type: 'button' }, '다 표시했어요');
       done.onclick = async () => {
@@ -547,13 +546,13 @@
             isOwner ? h('span', { class: 'hint' }, ' · ', settingsLink()) : null),
           h('a', { class: 'btn small', href: `#/e/${code}/plan` }, '일정표 짜러 가기')));
       }
+      top.hidden = !top.firstChild;
       if (ev.date_mode === 'poll' && ev.start_date) {
-        if (isOwner && !ev.confirmed_start) top.append(h('details', { class: 'panel dd-panel' },
-          h('summary', {}, h('b', { text: '날짜 직접 정하기' }),
-            h('span', { class: 'hint', text: ' · 추천에 없는 날짜도 돼요' })),
-          directDates(() => go(`#/e/${code}/plan`))));
         U.datePoll(code, false, {
-          mount: (...n) => pollBox.replaceChildren(...n), ev,
+          mount: (...n) => pollBox.replaceChildren(...n), ev, members,
+          direct: isOwner && !ev.confirmed_start ? () => h('section', { class: 'panel' },
+            h('div', { class: 'panel-head' }, h('h2', { text: '날짜 직접 정하기' }), h('span', { class: 'hint', text: '추천에 없는 날짜도 돼요' })),
+            directDates(() => go(`#/e/${code}/plan`))) : null,
           onChanged: (_e, goTab) => { if (goTab === 'plan') go(`#/e/${code}/plan`); else U.route(); },
         });
         return;

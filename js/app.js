@@ -753,7 +753,6 @@
     const delBtn = h('button', { class: 'btn danger small', type: 'button' });
 
     const respCount = h('span', { class: 'eyebrow' });
-    const whoAll = h('div', { class: 'who' });
     const lenSeg = h('div', { class: 'lens', role: 'group', 'aria-label': '일정 길이' });
     const dowSel = h('div', { class: 'dows', role: 'group', 'aria-label': '출발 요일' });
     const recBox = h('div');
@@ -763,57 +762,77 @@
     const dayDetail = h('div', { class: 'detail', hidden: true });
     const mxBox = h('div');
 
+    // 맨 위 요약 줄: 응답 현황 · 지금 1순위 · 방장 도구 (날짜 탭을 열자마자 핵심이 보이게)
+    const barCount = h('div', { class: 'dbar-count' });
+    const barBest = h('div', { class: 'dbar-best' });
+    const directBox = h('div', { class: 'dbar-direct', hidden: true });
+    const directBtn = h('button', { class: 'btn small ghost', type: 'button', 'aria-expanded': 'false' }, '날짜 직접 정하기');
+    directBtn.onclick = () => {
+      const open = directBox.hidden;
+      if (open && !directBox.firstChild && host.direct) directBox.append(host.direct());
+      directBox.hidden = !open; directBtn.setAttribute('aria-expanded', String(open));
+    };
+    const condSum = h('span', { class: 'cond-sum' });
+    const resExtra = h('div', { style: 'display:grid;gap:16px' });
+    const mxPanel = h('section', { class: 'panel', 'aria-labelledby': 'h-mx' },
+      h('div', { class: 'panel-head' }, h('h2', { id: 'h-mx', text: '한눈에 보기' }),
+        h('span', { class: 'legend' }, h('span', { text: '○ 가능' }), h('span', { text: '△ 애매' }), h('span', { text: '✕ 불가' }))),
+      mxBox);
+    const moreBox = h('details', { class: 'fold-lite' },
+      h('summary', {}, '이름·메모 (선택)'),
+      h('div', { style: 'display:grid;gap:12px;margin-top:10px' },
+        h('label', { class: 'f' }, '표시 이름', nick),
+        h('label', { class: 'f' }, '메모', note)));
+
     put(
-      h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' },
-        h('p', { class: 'hint', style: 'max-width:60ch', text: '각자 안 되는 날을 표시하면 다 같이 되는 날을 추천해요. 방장이 날짜를 확정하면 일정표에 바로 반영돼요.' }),
-        ownerBox),
+      h('section', { class: 'panel dbar', 'aria-label': '날짜 투표 현황' }, barCount, barBest, ownerBox),
+      directBox,
       closedBanner,
       h('div', { class: 'cols' },
         h('section', { class: 'panel', 'aria-labelledby': 'h-mine' },
           h('div', { class: 'panel-head' }, h('h2', { id: 'h-mine', text: '내 일정 표시하기' }), saveState),
           whoRow, proxyRow,
-          h('label', { class: 'f' }, '표시 이름', nick),
           h('div', { class: 'ctrls' },
-            h('span', { class: 'eyebrow', text: '입력 방식' }),
             h('div', { class: 'seg', role: 'group', 'aria-label': '입력 방식' }, modeNo, modeOk),
-            modeHint, brushes),
+            brushes, modeHint),
           editCal,
           h('div', { class: 'row' }, qWeekend, qWeekday, qHoliday, qClear),
           mySum,
-          h('label', { class: 'f' }, '메모 (선택)', note),
+          moreBox,
           h('div', { class: 'row', style: 'justify-content:space-between' },
             h('span', { class: 'hint', text: '누르면 바로 저장돼요.' }), delBtn)),
         h('section', { class: 'panel', 'aria-labelledby': 'h-res' },
           h('div', { class: 'panel-head' }, h('h2', { id: 'h-res', text: '추천 날짜' }), respCount),
-          whoAll,
-          h('div', { class: 'ctrls' },
-            h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-end' },
-              h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '일정 길이' }), lenSeg),
-              h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '시작 요일' }), dowSel)),
-            h('p', { class: 'hint' }, '아래 표에서 ', h('b', { text: '필수' }), '로 체크한 사람이 못 오는 날짜는 추천에서 뒤로 밀려요.')),
           recBox,
-          h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn),
-          copyFallback,
-          h('div', { style: 'display:grid;gap:10px' },
-            h('span', { class: 'eyebrow', text: '날짜별 가능 인원 · 누르면 누가 되는지 보여요' }),
-            heatCal,
-            h('div', { class: 'legend' },
-              h('span', {}, h('i', { class: 'grad' }), '가능 인원 비율'),
-              h('span', {}, h('i', { class: 'hatch' }), '필수 인원 불가'),
-              h('span', {}, h('i', { class: 'sw ok', style: 'width:10px;height:4px' }), '가능'),
-              h('span', {}, h('i', { class: 'sw maybe', style: 'width:10px;height:4px' }), '애매')),
-            dayDetail))),
-      h('section', { class: 'panel', 'aria-labelledby': 'h-mx' },
-        h('div', { class: 'panel-head' }, h('h2', { id: 'h-mx', text: '한눈에 보기' }),
-          h('span', { class: 'legend' }, h('span', { text: '○ 가능' }), h('span', { text: '△ 애매' }), h('span', { text: '✕ 불가' }))),
-        mxBox));
+          resExtra)),
+      mxPanel);
+    resExtra.append(
+      h('details', { class: 'fold-lite cond' },
+        h('summary', {}, '조건 바꾸기 ', condSum),
+        h('div', { class: 'ctrls', style: 'margin-top:10px' },
+          h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '일정 길이' }), lenSeg),
+          h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '출발 요일' }), dowSel),
+          h('p', { class: 'hint' }, '맨 아래 "한눈에 보기"에서 ', h('b', { text: '필수' }), '로 체크한 사람이 못 오는 날짜는 추천에서 뒤로 밀려요.'))),
+      h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn),
+      copyFallback,
+      h('div', { style: 'display:grid;gap:10px' },
+        h('span', { class: 'eyebrow', text: '날짜별 가능 인원 · 누르면 누가 되는지 보여요' }),
+        heatCal,
+        h('div', { class: 'legend' },
+          h('span', {}, h('i', { class: 'grad' }), '가능 인원 비율'),
+          h('span', {}, h('i', { class: 'hatch' }), '필수 인원 불가'),
+          h('span', {}, h('i', { class: 'sw ok', style: 'width:10px;height:4px' }), '가능'),
+          h('span', {}, h('i', { class: 'sw maybe', style: 'width:10px;height:4px' }), '애매')),
+        dayDetail));
 
     // ── header & owner controls
     function renderHead() {
       closedBanner.hidden = !S.ev.closed;
       closedBanner.textContent = isOwner() ? '응답을 마감했어요. 다시 열면 참여자들이 수정할 수 있어요.' : '방장이 응답을 마감했어요. 결과만 볼 수 있어요.';
       ownerBox.replaceChildren();
-      if (!isOwner()) return;
+      ownerBox.className = 'dbar-tools';
+      if (!isOwner()) { ownerBox.hidden = true; return; }
+      if (host.direct && !S.ev.confirmed_start) ownerBox.append(directBtn);
       ownerBox.append(h('button', {
         class: 'btn small', type: 'button', onclick: async e => {
           e.target.disabled = true;
@@ -821,6 +840,41 @@
           catch (ex) { e.target.disabled = false; }
         }
       }, S.ev.closed ? '응답 다시 받기' : '응답 마감하기'));
+    }
+
+    // 맨 위 요약 줄
+    function renderBar(ids, top) {
+      const mem = host.members || [];
+      const answered = new Set(ids.map(id => S.entries[id].user_id).filter(Boolean));
+      const proxies = ids.filter(id => S.entries[id].user_id == null).length;
+      const total = mem.length ? mem.length + proxies : ids.length;
+      const done = mem.length ? mem.filter(m => answered.has(m.user_id)).length + proxies : ids.length;
+      const notYet = mem.filter(m => !answered.has(m.user_id)).map(m => m.display_name);
+      const pct = total ? Math.round(done / total * 100) : 0;
+      barCount.replaceChildren(
+        h('div', { class: 'eyebrow', text: '응답' }),
+        h('div', { class: 'dbar-num' }, h('b', { text: done }), total ? h('span', { text: ` / ${total}명` }) : '명'),
+        h('div', { class: 'dbar-meter', role: 'img', 'aria-label': `${total}명 중 ${done}명 응답` }, h('i', { style: `width:${pct}%` })),
+        h('div', { class: 'dbar-who' }, !total ? '아직 아무도 응답하지 않았어요'
+          : notYet.length ? ['아직: ', h('b', { text: notYet.slice(0, 4).join(', ') + (notYet.length > 4 ? ` 외 ${notYet.length - 4}명` : '') })]
+            : '모두 응답했어요'));
+      barBest.replaceChildren();
+      barBest.hidden = !!S.ev.confirmed_start; // 확정된 날짜는 위 안내 줄에 이미 나옴
+      if (S.ev.confirmed_start) return;
+      if (!ids.length || !top) {
+        barBest.append(h('div', { class: 'eyebrow', text: '이렇게 정해요' }),
+          h('div', { class: 'dbar-step', text: readOnly() ? '응답을 마감했어요.' : '각자 달력에서 안 되는 날만 누르면, 다 같이 되는 날을 바로 추천해 드려요.' }));
+        return;
+      }
+      const all = !top.no.length && !top.maybe.length;
+      barBest.append(...[h('div', { class: 'eyebrow', text: '지금 1순위' }),
+        h('div', { class: 'dbar-when' }, rLabel(top) + (top.L > 1 ? ` · ${lenLabel(S.nights)}` : ''),
+          all ? h('span', { class: 'pill all', text: '전원 가능' }) : h('span', { class: 'pill part', text: `${top.ok.length}/${ids.length}명 가능` })),
+        isOwner() ? h('button', { class: 'btn small primary', type: 'button', onclick: async e => {
+          e.target.disabled = true;
+          try { S.ev = await B.updateEvent(S.ev.id, { confirmed_start: top.s, confirmed_end: top.e }); B.notify(code); host.onChanged && host.onChanged(S.ev, 'plan'); }
+          catch (ex) { e.target.disabled = false; e.target.textContent = '확정하지 못했어요'; }
+        } }, '이 날짜로 확정') : null].filter(Boolean));
     }
 
     // ── saving
@@ -934,6 +988,7 @@
       if (document.activeElement !== nick) nick.value = S.draft.display_name || '';
       nick.placeholder = S.editingKey === 'me' ? `비워 두면 "${me.name}"` : '팀원 이름';
       if (document.activeElement !== note) note.value = S.draft.note || '';
+      if ((S.draft.note || '').trim() || S.editingKey !== 'me') moreBox.open = true;
       for (const el of [nick, note, qWeekend, qWeekday, qHoliday, qClear, modeNo, modeOk]) el.disabled = ro;
       const exists = !!(S.entries[editingRowId()] && (S.editingKey !== 'me' || S.myRowId));
       delBtn.hidden = ro || !exists;
@@ -950,9 +1005,10 @@
         .forEach(id => sel.append(h('option', { value: id, text: displayName(id) + ' (대신 입력)' })));
       sel.value = S.editingKey;
       sel.onchange = () => switchTo(sel.value);
+      whoRow.className = 'row who-row';
       whoRow.replaceChildren(
-        h('label', { class: 'f', style: 'flex:1;min-width:180px' }, '누구 일정을 입력하나요?', sel),
-        h('button', { class: 'btn small', type: 'button', style: 'align-self:flex-end', disabled: readOnly(), onclick: () => { proxyRow.hidden = false; proxyName.focus(); } }, '+ 대신 입력'));
+        h('span', { class: 'eyebrow', text: '입력 대상' }), sel,
+        h('button', { class: 'btn small ghost', type: 'button', disabled: readOnly(), onclick: () => { proxyRow.hidden = false; proxyName.focus(); } }, '+ 대신 입력'));
     }
     const proxyName = h('input', { type: 'text', id: 'ev-proxy', maxlength: '30', placeholder: '링크로 못 들어오는 사람 이름', style: 'flex:1;min-width:160px' });
     function addProxy() {
@@ -1056,7 +1112,10 @@
     function renderResults() {
       const ids = respondents();
       respCount.textContent = `응답 ${ids.length}명`;
-      whoAll.replaceChildren(...ids.map(id => h('span', { class: 'chip' + (isMine(id) ? ' me' : ''), text: displayName(id) + (S.entries[id].user_id == null ? ' *' : '') })));
+      resExtra.hidden = !ids.length; mxPanel.hidden = !ids.length;
+      const dowTxt = S.startDows.size === 7 ? '아무 요일 출발' : [5, 6, 0, 1, 2, 3, 4].filter(i => S.startDows.has(i)).map(i => D.DOW[i]).join('·') + ' 출발';
+      condSum.textContent = `· ${lenLabel(S.nights)} · ${dowTxt}`;
+      renderBar(ids, ids.length ? rank(ids)[0] : null);
       lenSeg.replaceChildren(...lenPicker(S.nights, S.dates.length, i => { S.nights = i; store.set('eb-n-' + code, i); S.highlight = null; renderResults(); }));
       dowSel.replaceChildren(...[5, 6, 0, 1, 2, 3, 4].map(i => h('button', {
         type: 'button', text: D.DOW[i], 'aria-pressed': String(S.startDows.has(i)), title: D.DOW[i] + '요일 시작',
@@ -1069,7 +1128,7 @@
 
       recBox.replaceChildren();
       if (!ids.length) {
-        recBox.append(h('div', { class: 'empty' }, '아직 응답이 없어요.', h('br'), '내 일정부터 표시해 보세요.'));
+        recBox.append(h('div', { class: 'empty' }, '아직 응답이 없어요.', h('br'), '내 일정부터 표시하면 여기에 추천 날짜가 떠요.'));
       } else {
         const recs = rank(ids).slice(0, 6);
         if (!recs.length) recBox.append(h('div', { class: 'empty', text: '고른 시작 요일로 가능한 날짜가 없어요.' }));

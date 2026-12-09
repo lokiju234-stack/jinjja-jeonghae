@@ -943,3 +943,48 @@ button.sk-seg:hover{border-color:var(--sc)}
 .focus-done{position:sticky;bottom:0;z-index:5;display:grid;gap:8px;justify-items:center;text-align:center;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--line);margin:0 -16px}
 .focus-done .hint{margin:0}
 .focus-done .btn{width:min(420px,100%)}
+
+/* ── 날짜 탭 정리 (v34): 맨 위 요약 줄, 접는 옵션, 작은 머리말 ── */
+.ev-head.compact{gap:8px;padding-block:14px}
+.ev-head.compact h1{font-size:28px;line-height:1.2}
+@media (max-width:640px){.ev-head.compact h1{font-size:22px}}
+.dbar{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:14px 18px}
+@media (min-width:760px){.dbar{grid-template-columns:minmax(180px,260px) minmax(0,1fr) auto;align-items:center;gap:24px}}
+.dbar-count{display:grid;gap:4px}
+.dbar-num{font-size:15px;color:var(--muted)}
+.dbar-num b{font-family:var(--f-num);font-size:26px;color:var(--ink);line-height:1}
+.dbar-meter{height:6px;border-radius:99px;background:var(--sunk);overflow:hidden}
+.dbar-meter i{display:block;height:100%;background:var(--ok);border-radius:inherit}
+.dbar-who{font-size:13px;color:var(--muted)}
+.dbar-who b{color:var(--ink);font-weight:600}
+.dbar-best{display:grid;gap:6px;justify-items:start;min-width:0}
+@media (min-width:760px){.dbar-best{padding-left:24px;border-left:1px solid var(--line)}}
+.dbar-when{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:18px;font-weight:700}
+.dbar-step{font-size:14px;color:var(--ink);max-width:52ch}
+.dbar-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.dbar-tools[hidden]{display:none}
+.fold-lite summary{cursor:pointer;list-style:none;font-size:14px;font-weight:600;color:var(--muted)}
+.fold-lite summary::-webkit-details-marker{display:none}
+.fold-lite summary::before{content:"▸ "}
+.fold-lite[open] summary::before{content:"▾ "}
+.fold-lite summary:hover{color:var(--ink)}
+.cond-sum{font-weight:500}
+@media (min-width:860px){
+  .ev-head.compact{grid-template-columns:minmax(0,1fr) minmax(220px,320px) auto}
+  .ev-head.compact>.invite{grid-column:2;grid-row:span 2;align-self:center}
+  .ev-head.compact>.ev-gear{grid-column:3;align-self:center}
+  .ev-head.compact>.invite[open]{align-self:start}
+}
+.focus-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px}
+.who-row{align-items:center;gap:8px}
+.who-row select{flex:1;min-width:150px;width:auto;padding-block:7px}
+@media (max-width:759px){
+  .dbar{gap:12px}
+  .dbar-count{grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px}
+  .dbar-count .eyebrow{display:none}
+  .dbar-who{grid-column:1 / -1}
+  .dbar-best{padding-top:12px;border-top:1px solid var(--line)}
+  .dbar-tools{justify-content:flex-start}
+  .dbar-when{font-size:16px}
+}
+.dbar-best[hidden]{display:none}
