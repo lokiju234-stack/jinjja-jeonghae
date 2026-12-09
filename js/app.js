@@ -778,11 +778,20 @@
       h('div', { class: 'panel-head' }, h('h2', { id: 'h-mx', text: '한눈에 보기' }),
         h('span', { class: 'legend' }, h('span', { text: '○ 가능' }), h('span', { text: '△ 애매' }), h('span', { text: '✕ 불가' }))),
       mxBox);
-    const moreBox = h('details', { class: 'fold-lite' },
-      h('summary', {}, '이름·메모 (선택)'),
+    // 한 번 정하면 잘 안 바꾸는 것(입력 대상·입력 방식·표시 이름)은 "입력 설정"에 접어 둠
+    const setSum = h('span', { class: 'cond-sum' });
+    const editingTag = h('span', { class: 'badge', hidden: true });
+    const setBox = h('details', { class: 'fold-lite' },
+      h('summary', {}, '입력 설정 ', setSum),
       h('div', { style: 'display:grid;gap:12px;margin-top:10px' },
-        h('label', { class: 'f' }, '표시 이름', nick),
-        h('label', { class: 'f' }, '메모', note)));
+        whoRow, proxyRow,
+        h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '입력 방식' }),
+          h('div', { class: 'seg', role: 'group', 'aria-label': '입력 방식' }, modeNo, modeOk)),
+        h('label', { class: 'f' }, '표시 이름', nick)));
+    const moreBox = h('details', { class: 'fold-lite' },
+      h('summary', {}, '메모 (선택)'),
+      h('div', { style: 'display:grid;gap:12px;margin-top:10px' }, note));
+    note.setAttribute('aria-label', '메모');
 
     put(
       h('section', { class: 'panel dbar', 'aria-label': '날짜 투표 현황' }, barCount, barBest, ownerBox),
@@ -790,14 +799,12 @@
       closedBanner,
       h('div', { class: 'cols' },
         h('section', { class: 'panel', 'aria-labelledby': 'h-mine' },
-          h('div', { class: 'panel-head' }, h('h2', { id: 'h-mine', text: '내 일정 표시하기' }), saveState),
-          whoRow, proxyRow,
-          h('div', { class: 'ctrls' },
-            h('div', { class: 'seg', role: 'group', 'aria-label': '입력 방식' }, modeNo, modeOk),
-            brushes, modeHint),
+          h('div', { class: 'panel-head' }, h('h2', { id: 'h-mine', text: '내 일정 표시하기' }), h('span', { class: 'row', style: 'gap:8px' }, editingTag, saveState)),
+          h('div', { class: 'ctrls' }, brushes, modeHint),
           editCal,
           h('div', { class: 'row' }, qWeekend, qWeekday, qHoliday, qClear),
           mySum,
+          setBox,
           moreBox,
           h('div', { class: 'row', style: 'justify-content:space-between' },
             h('span', { class: 'hint', text: '누르면 바로 저장돼요.' }), delBtn)),
@@ -967,8 +974,12 @@
       modeNo.setAttribute('aria-pressed', String(S.draft.rest === 'ok'));
       modeOk.setAttribute('aria-pressed', String(S.draft.rest === 'no'));
       modeHint.textContent = S.draft.rest === 'ok'
-        ? '표시하지 않은 날은 모두 "가능"으로 계산돼요. 안 되는 날만 눌러 주세요.'
-        : '표시하지 않은 날은 모두 "불가"로 계산돼요. 되는 날만 눌러 주세요.';
+        ? '안 되는 날만 눌러 주세요. 표시하지 않은 날은 "가능"이에요.'
+        : '되는 날만 눌러 주세요. 표시하지 않은 날은 "불가"예요.';
+      const who = S.editingKey === 'me' ? '나' : displayName(editingRowId());
+      setSum.textContent = `· ${who} · ${S.draft.rest === 'ok' ? '안 되는 날만 고르기' : '되는 날만 고르기'}`;
+      editingTag.hidden = S.editingKey === 'me';
+      editingTag.textContent = S.editingKey === 'me' ? '' : `${who} 대신 입력 중`;
       renderBrushes();
       editCal.classList.toggle('ro', ro);
       monthGrids(editCal, (d, day) => {
@@ -988,7 +999,7 @@
       if (document.activeElement !== nick) nick.value = S.draft.display_name || '';
       nick.placeholder = S.editingKey === 'me' ? `비워 두면 "${me.name}"` : '팀원 이름';
       if (document.activeElement !== note) note.value = S.draft.note || '';
-      if ((S.draft.note || '').trim() || S.editingKey !== 'me') moreBox.open = true;
+      if ((S.draft.note || '').trim()) moreBox.open = true;
       for (const el of [nick, note, qWeekend, qWeekday, qHoliday, qClear, modeNo, modeOk]) el.disabled = ro;
       const exists = !!(S.entries[editingRowId()] && (S.editingKey !== 'me' || S.myRowId));
       delBtn.hidden = ro || !exists;
