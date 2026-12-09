@@ -654,7 +654,7 @@
       const openForms = new Set();
       const openThreads = new Set();
       const collapsed = new Set();
-      let segFormOpen = false, drag = null;
+      let segFormOpen = false, drag = null, skOpen = false;
       let active = null; // 도구 막대로 일정을 넣을 날 ('0','1',…, 'idea')
       const addOpeners = new Map();
       const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.thread form') && a.value); };
@@ -894,6 +894,15 @@
       function renderSegEditor() {
         const vs = visSegs();
         const out = segs.filter(sg => sg.start_day >= days);
+        // 아직 구간이 하나도 없으면 날짜별 빈 줄 대신 한 줄 안내만 (보고 싶을 때 펼침)
+        const collapse = !segs.length && !segFormOpen && !skOpen && mode !== 'zones' && pref.step !== 'skeleton';
+        skeletonPanel.classList.toggle('sk-empty', collapse);
+        if (collapse) {
+          put(segBox, h('div', { class: 'sk-oneline' },
+            h('span', { class: 'hint', text: canSkeleton ? '여러 지역을 도는 여행이면 일차별로 지역을 나눠 두세요. (선택)' : '아직 지역을 나누지 않았어요.' }),
+            canSkeleton ? h('button', { type: 'button', class: 'btn small', onclick: () => { skOpen = true; renderSegEditor(); } }, '+ 지역 나누기') : null));
+          return;
+        }
         const rows = [...Array(days).keys()].map(i => {
           const here = vs.filter(sg => sg.start_day <= i && sg.end_day >= i);
           return h('li', { class: 'sk-row' + (here.length ? '' : ' empty') },
@@ -1372,13 +1381,13 @@
     // ═══════════════ 준비물 ═══════════════
     async function tabCheck() {
       const txt = h('input', { type: 'text', maxlength: '100', placeholder: '예: 보조배터리, 우산, 숙소 예약 확인' });
-      const who = h('select', { 'aria-label': '담당' }, h('option', { value: '', text: '다 같이' }), members.map(m => h('option', { value: m.user_id, text: m.display_name })));
-      const add = h('button', { class: 'btn primary small', type: 'submit' }, '추가');
+      const who = h('select', { 'aria-label': '담당', class: 'inline-sel', title: '누가 챙길까요?' }, h('option', { value: '', text: '담당: 다 같이' }), members.map(m => h('option', { value: m.user_id, text: '담당: ' + m.display_name })));
+      const add = h('button', { class: 'btn primary', type: 'submit' }, '추가');
       const basics = h('button', { class: 'btn small ghost', type: 'button' }, '기본 준비물 넣기');
       const progress = h('div', { class: 'progress' });
       const list = h('div', { style: 'display:grid;gap:12px' });
-      const form = h('form', { class: 'row', novalidate: true }, h('div', { style: 'flex:1;min-width:180px' }, txt), who, add);
-      mount(h('section', { class: 'panel' }, h('h2', { text: '준비물 · 할 일' }), progress, form, h('div', { class: 'row' }, basics), list));
+      const form = h('form', { class: 'row add-row', novalidate: true }, h('div', { style: 'flex:1;min-width:180px' }, txt), who, add);
+      mount(h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: '준비물 · 할 일' }), basics), progress, form, list));
       let rows = [];
       async function load() { try { rows = await B.list('checklist_items', ev.id); if (!stale()) render(); } catch { list.replaceChildren(h('div', { class: 'banner err', text: '목록을 불러오지 못했어요.' })); } }
       refresh = load;
@@ -1436,27 +1445,32 @@
       const copyBtn = h('button', { class: 'btn small', type: 'button' }, '정산 결과 복사');
       const copyFb = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 정산 결과' });
       const formBox = h('div');
-      mount(
-        h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: '누가 누구에게 얼마?' }), copyBtn), summary, copyFb,
-          h('p', { class: 'hint', text: '송금은 각자 은행 앱에서 해 주세요.' })),
-        h('section', { class: 'panel' }, h('h2', { text: '쓴 돈 기록' }), formBox, list));
+      const resultPanel = h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: '누가 누구에게 얼마?' }), copyBtn), summary, copyFb,
+        h('p', { class: 'hint', text: '송금은 각자 은행 앱에서 해 주세요.' }));
+      const recordPanel = h('section', { class: 'panel' }, h('h2', { text: '쓴 돈 기록' }), formBox, list);
+      mount(resultPanel, recordPanel);
       let rows = [];
       async function load() { try { rows = await B.list('expenses', ev.id); if (!stale()) render(); } catch { list.replaceChildren(h('div', { class: 'banner err', text: '정산 내역을 불러오지 못했어요.' })); } }
       refresh = load;
       const settle = () => settleRows(rows);
       function render() {
+        // 아직 기록이 없으면 "쓴 돈 기록"을 먼저 보여 줌 (결과는 기록이 생겨야 의미가 있음)
+        if (!rows.length && resultPanel.previousElementSibling == null) recordPanel.after(resultPanel);
+        else if (rows.length && recordPanel.previousElementSibling == null) resultPanel.after(recordPanel);
         const total = rows.reduce((s, r) => s + r.amount, 0);
         const { net, tx } = settle();
-        summary.replaceChildren(
+        summary.replaceChildren(...[
           h('div', { class: 'stats' }, h('span', {}, '총 지출 ', h('b', { text: won(total) })), h('span', {}, '기록 ', h('b', { text: rows.length + '건' }))),
           tx.length ? h('ul', { class: 'tx' }, tx.map(t => h('li', { class: t.from === me.id ? 'mine' : t.to === me.id ? 'tome' : '' },
-            h('b', { text: memberName(t.from) }), ' → ', h('b', { text: memberName(t.to) }), h('span', { class: 'amt', text: won(t.amt) }))))
+            h('b', { text: memberName(t.from) }), ' → ', h('b', { text: memberName(t.to) }),
+            t.from === me.id ? h('span', { class: 'tx-tag', text: '내가 보낼 돈' }) : t.to === me.id ? h('span', { class: 'tx-tag', text: '내가 받을 돈' }) : null,
+            h('span', { class: 'amt', text: won(t.amt) }))))
             : h('p', { class: 'hint', text: rows.length ? '주고받을 돈이 없어요.' : '쓴 돈을 적으면 누가 누구한테 보낼지 나와요.' }),
           rows.length ? h('div', { class: 'matrix-wrap' }, h('table', { class: 'money' },
             h('thead', {}, h('tr', {}, ['멤버', '낸 돈', '부담할 돈', '차액'].map(t => h('th', { text: t })))),
             h('tbody', {}, net.filter(x => x.paid || x.owe).map(x => h('tr', {},
               h('td', { text: memberName(x.u) + (x.u === me.id ? ' (나)' : '') }), h('td', { text: won(x.paid) }), h('td', { text: won(x.owe) }),
-              h('td', { class: x.v > 0 ? 'pos' : x.v < 0 ? 'neg' : '', text: (x.v > 0 ? '+' : '') + won(x.v) })))))) : null);
+              h('td', { class: x.v > 0 ? 'pos' : x.v < 0 ? 'neg' : '', text: (x.v > 0 ? '+' : '') + won(x.v) })))))) : null].filter(Boolean));
         list.replaceChildren(rows.length ? h('ul', { class: 'exp' }, rows.slice().sort((a, b) => (b.spent_on || '').localeCompare(a.spent_on || '') || b.created_at.localeCompare(a.created_at)).map(expRow)) : h('p', { class: 'hint', text: '아직 기록이 없어요.' }));
         copyBtn.onclick = () => {
           const lines = [`[${ev.title}] 정산 · 총 ${won(total)}`];
@@ -1569,7 +1583,7 @@
       }
       function composer(r) {
         editing = !!r;
-        const dt = h('input', { type: 'date', value: r ? (r.entry_date || '') : (ev.confirmed_start && D.today() >= ev.confirmed_start && D.today() <= ev.confirmed_end ? D.today() : D.today()) });
+        const dt = h('input', { type: 'date', value: r ? (r.entry_date || '') : (ev.confirmed_start && (D.today() < ev.confirmed_start || D.today() > ev.confirmed_end) ? ev.confirmed_start : D.today()) });
         const ttl = h('input', { type: 'text', maxlength: '60', placeholder: '제목 (선택)', value: r ? r.title : '' });
         const bd = h('textarea', { rows: '4', maxlength: '5000', placeholder: '오늘 어땠어요?', value: r ? r.body : '' });
         let mood = r ? r.mood : '';
@@ -1602,7 +1616,7 @@
           h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '오늘의 기분' }), moodBox),
           h('div', { class: 'row' }, h('label', { class: 'btn small', for: 'diary-files' }, '사진 추가'), fileIn, h('span', { class: 'hint', text: '사진 속 위치 정보는 올릴 때 지워져요. 다른 사람이 나온 사진은 동의를 받고 올려 주세요.' })),
           preview, err,
-          h('div', { class: 'row' }, save, r ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { editing = false; composeBox.replaceChildren(composer(null)); } }, '취소') : null));
+          h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: () => { editing = false; files.forEach(x => URL.revokeObjectURL(x.url)); closed(); } }, '취소')));
         f.addEventListener('submit', async e => {
           e.preventDefault(); err.hidden = true;
           if (!bd.value.trim() && !ttl.value.trim() && !keep.length && !files.length) { err.textContent = '내용이나 사진을 넣어 주세요.'; err.hidden = false; return; }
@@ -1618,7 +1632,7 @@
             } else rows.push(await B.insert('diary_entries', { ...row, event_id: ev.id }));
             files.forEach(x => URL.revokeObjectURL(x.url));
             editing = false; notify();
-            composeBox.replaceChildren(composer(null));
+            closed();
             await load();
           } catch (ex) {
             if (uploaded.length) B.deletePhotos(uploaded).catch(() => {});
@@ -1635,7 +1649,14 @@
         document.addEventListener('keydown', onKey);
         addCleanup(() => box.remove());
       }
-      composeBox.append(composer(null));
+      // 처음엔 접어 두고 "기록 쓰기"를 누르면 폼이 열림 (기록이 먼저 보이게)
+      function closed() {
+        composeBox.replaceChildren(h('section', { class: 'panel diary-cta' },
+          h('div', { class: 'panel-head' },
+            h('div', {}, h('h2', { text: '여행 다이어리' }), h('p', { class: 'hint', text: '사진과 한 줄 기록을 남기면 같이 간 사람 모두 볼 수 있어요.' })),
+            h('button', { class: 'btn primary', type: 'button', onclick: () => { composeBox.replaceChildren(composer(null)); const t = composeBox.querySelector('textarea'); if (t) t.focus(); } }, '+ 기록 쓰기'))));
+      }
+      closed();
       list.replaceChildren(h('div', { class: 'empty', text: '불러오는 중…' }));
       load();
     }

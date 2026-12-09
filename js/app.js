@@ -456,6 +456,16 @@
             route();
           } },
     ];
+    // 카드마다 "다음에 할 일" 한 줄: 처음 쓰는 사람도 어디를 눌러야 할지 알게
+    const nextLine = ev => {
+      const m = ev.member_count || 1, r = ev.response_count || 0;
+      const poll = ev.date_mode === 'poll' && ev.start_date && !ev.confirmed_start;
+      let t = null;
+      if (ev.is_owner && m <= 1) t = '다음: 친구 초대하기';
+      else if (poll && ev.is_owner) t = `날짜 응답 ${Math.min(r, m)}/${m}명 · 다음: 날짜 확정`;
+      else if (poll) t = `날짜 응답 ${Math.min(r, m)}/${m}명 · 내 날짜를 표시해 주세요`;
+      return t ? h('div', { class: 'm next', text: t }) : null;
+    };
     const card = ev => {
       const sum = D.tripSummary(ev);
       const menu = tripMenu(ev);
@@ -469,7 +479,8 @@
           h('span', { class: 'badge ' + (sum.status === '확정' ? 'ok' : ''), text: sum.status })),
         h('div', { class: 't', text: ev.title }),
         h('div', { class: 'm', text: sum.label }),
-        h('div', { class: 'm', text: `멤버 ${ev.member_count || 1}명${ev.is_owner ? '' : ' · 방장 ' + (ev.owner_name || '')}` }));
+        h('div', { class: 'm', text: `멤버 ${ev.member_count || 1}명${ev.is_owner ? '' : ' · 방장 ' + (ev.owner_name || '')}` }),
+        nextLine(ev));
       ctxMenu(el, menu);
       return el;
     };
@@ -477,6 +488,17 @@
     const section = (title, items, empty) => h('section', { class: 'panel' },
       h('h2', { text: title }),
       items.length ? h('div', { class: 'cards' }, items.map(card)) : h('div', { class: 'empty' }, empty));
+    if (!rows.length) { // 처음 온 사람: 뭘 하면 되는지 바로 보이게
+      list.replaceWith(h('section', { class: 'panel first-run' },
+        h('h2', { text: '처음이세요? 이렇게 시작해요' }),
+        h('ol', { class: 'fr-steps' },
+          h('li', {}, h('b', { text: '여행 만들기' }), h('span', { text: '이름과 후보 기간만 정하면 초대 링크가 생겨요.' })),
+          h('li', {}, h('b', { text: '단톡방에 링크 올리기' }), h('span', { text: '친구들이 각자 안 되는 날만 표시해요.' })),
+          h('li', {}, h('b', { text: '추천 날짜로 확정' }), h('span', { text: '그다음 일정표·준비물·정산을 같이 써요.' }))),
+        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/new' }, '첫 여행 만들기')),
+        h('p', { class: 'hint', text: '친구한테 초대 링크를 받았다면, 그 링크를 다시 눌러 주세요. 여기 "초대받은 여행"에 들어와요.' })));
+      return;
+    }
     list.replaceWith(
       section('내가 만든 여행', owned, ['아직 만든 여행이 없어요. ', h('a', { href: '#/new' }, '첫 여행 만들기')]),
       section('초대받은 여행', joined, '초대 링크로 들어간 여행이 여기 모여요.'));
@@ -868,6 +890,14 @@
       barBest.replaceChildren();
       barBest.hidden = !!S.ev.confirmed_start; // 확정된 날짜는 위 안내 줄에 이미 나옴
       if (S.ev.confirmed_start) return;
+      if (isOwner() && mem.length && mem.length <= 1) {
+        const cp = h('button', { class: 'btn small primary', type: 'button' }, '초대 링크 복사');
+        const fb = h('input', { type: 'text', readonly: true, hidden: true, 'aria-label': '초대 링크' });
+        cp.onclick = () => copyText(`[${S.ev.title}] 날짜랑 일정 여기서 같이 정하자\n${shareUrl(code)}`, cp, fb);
+        barBest.append(h('div', { class: 'eyebrow', text: '먼저 할 일' }),
+          h('div', { class: 'dbar-step' }, h('b', { text: '친구들을 초대해 주세요. ' }), '단톡방에 링크를 올리면 각자 되는 날을 표시해요.'), cp, fb);
+        return;
+      }
       if (!ids.length || !top) {
         barBest.append(h('div', { class: 'eyebrow', text: '이렇게 정해요' }),
           h('div', { class: 'dbar-step', text: readOnly() ? '응답을 마감했어요.' : '각자 달력에서 안 되는 날만 누르면, 다 같이 되는 날을 바로 추천해 드려요.' }));
@@ -1349,7 +1379,7 @@
     const path = (location.hash.replace(/^#/, '') || '/').split('?')[0];
     const parts = path.split('/').filter(Boolean);
     const [p0, p1, p2] = parts;
-    if (!p0) return me ? viewDashboard() : viewLanding();
+    if (!p0) return me ? (me.agreed ? viewDashboard() : viewConsent()) : viewLanding();
     if (p0 === 'login') return viewLogin();
     if (p0 === 'signup') return viewSignup();
     if (p0 === 'forgot') return viewForgot();
