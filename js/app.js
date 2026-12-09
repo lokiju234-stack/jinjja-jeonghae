@@ -206,6 +206,17 @@
   const KAKAO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#191919" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.78 1.86 5.22 4.66 6.6l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.07.09 1.62.09 5.52 0 10-3.48 10-7.8S17.52 3 12 3z"/></svg>';
   const GOOGLE_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 
+  // 멤버 현황 칩: [{ name, me, owner, state: 'ok'|'wait'|'', note }]
+  function memberChips(list, label) {
+    return h('ul', { class: 'mchips', 'aria-label': label || '멤버 현황' }, list.map(m => h('li', {
+      class: 'mchip' + (m.state ? ' ' + m.state : '') + (m.me ? ' me' : ''),
+      title: m.title || null,
+    }, h('span', { class: 'mc-av', 'aria-hidden': 'true', text: m.icon || (m.state === 'ok' ? '✓' : Array.from((m.name || '?').trim())[0] || '?') }),
+      h('span', { class: 'mc-name', text: (m.name || '이름 없음') + (m.me ? ' (나)' : '') }),
+      m.owner ? h('span', { class: 'mc-tag', text: '방장' }) : null,
+      m.note ? h('span', { class: 'mc-note', text: m.note }) : null,
+      m.state === 'wait' ? h('span', { class: 'sr-only', text: ' (아직)' }) : m.state === 'ok' ? h('span', { class: 'sr-only', text: ' (완료)' }) : null)));
+  }
   function requireAuth() {
     if (me) return true;
     store.set(window.EB.RETURN_KEY, location.hash || '#/');
@@ -874,6 +885,26 @@
     }
 
     // 맨 위 요약 줄
+    // 누가 응답했고 누가 아직인지: 이름 칩 + (방장) 아직인 사람에게 보낼 메시지 복사
+    function whoBox(answered, notYet, ids) {
+      const mem = host.members || [];
+      const ownerId = S.ev.owner_id;
+      const list = mem.map(m => ({ name: m.display_name, me: m.user_id === me.id, owner: m.user_id === ownerId, state: answered.has(m.user_id) ? 'ok' : 'wait' }))
+        .sort((a, b) => (a.state === 'wait') - (b.state === 'wait'));
+      ids.filter(id => S.entries[id].user_id == null && id !== 'local-me')
+        .forEach(id => list.push({ name: S.entries[id].display_name, state: 'ok', note: '대신 입력', title: '멤버가 대신 입력한 사람' }));
+      const box = h('div', { class: 'dbar-who' },
+        h('div', { class: 'dbar-who-line' }, notYet.length ? `아직 ${notYet.length}명` : '모두 응답했어요'),
+        memberChips(list, '날짜 응답 현황'));
+      const others = mem.filter(m => m.user_id !== me.id && !answered.has(m.user_id)).map(m => m.display_name);
+      if (isOwner() && others.length && !S.ev.closed) {
+        const nb = h('button', { class: 'btn small ghost', type: 'button', title: '아직 안 한 사람 이름을 넣은 메시지를 복사해요' }, '아직인 사람 콕 찌르기');
+        const fb = h('input', { type: 'text', readonly: true, hidden: true, 'aria-label': '보낼 메시지' });
+        nb.onclick = () => copyText(`[${S.ev.title}] ${others.join(', ')} 아직 날짜 표시 안 했어! 안 되는 날만 눌러 줘 🙏\n${shareUrl(code)}`, nb, fb);
+        box.append(h('div', { class: 'row', style: 'gap:6px' }, nb), fb);
+      }
+      return box;
+    }
     function renderBar(ids, top) {
       const mem = host.members || [];
       const answered = new Set(ids.map(id => S.entries[id].user_id).filter(Boolean));
@@ -886,9 +917,7 @@
         h('div', { class: 'eyebrow', text: '응답' }),
         h('div', { class: 'dbar-num' }, h('b', { text: done }), total ? h('span', { text: ` / ${total}명` }) : '명'),
         h('div', { class: 'dbar-meter', role: 'img', 'aria-label': `${total}명 중 ${done}명 응답` }, h('i', { style: `width:${pct}%` })),
-        h('div', { class: 'dbar-who' }, !total ? '아직 아무도 응답하지 않았어요'
-          : notYet.length ? ['아직: ', h('b', { text: notYet.slice(0, 4).join(', ') + (notYet.length > 4 ? ` 외 ${notYet.length - 4}명` : '') })]
-            : '모두 응답했어요'));
+        mem.length ? whoBox(answered, notYet, ids) : h('div', { class: 'dbar-who' }, !total ? '아직 아무도 응답하지 않았어요' : '모두 응답했어요'));
       barBest.replaceChildren();
       barBest.hidden = !!S.ev.confirmed_start; // 확정된 날짜는 위 안내 줄에 이미 나옴
       if (S.ev.confirmed_start) return;
@@ -1371,7 +1400,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, memberChips,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 

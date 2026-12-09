@@ -1385,9 +1385,10 @@
       const add = h('button', { class: 'btn primary', type: 'submit' }, '추가');
       const basics = h('button', { class: 'btn small ghost', type: 'button' }, '기본 준비물 넣기');
       const progress = h('div', { class: 'progress' });
+      const whoBox = h('div', { class: 'who-load', hidden: true });
       const list = h('div', { style: 'display:grid;gap:12px' });
       const form = h('form', { class: 'row add-row', novalidate: true }, h('div', { style: 'flex:1;min-width:180px' }, txt), who, add);
-      mount(h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: '준비물 · 할 일' }), basics), progress, form, list));
+      mount(h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: '준비물 · 할 일' }), basics), progress, whoBox, form, list));
       let rows = [];
       async function load() { try { rows = await B.list('checklist_items', ev.id); if (!stale()) render(); } catch { list.replaceChildren(h('div', { class: 'banner err', text: '목록을 불러오지 못했어요.' })); } }
       refresh = load;
@@ -1395,6 +1396,16 @@
         const done = rows.filter(r => r.done).length;
         progress.replaceChildren(h('div', { class: 'bar-lg' }, h('i', { style: `width:${rows.length ? (done / rows.length) * 100 : 0}%` })),
           h('span', { class: 'hint', text: rows.length ? `${done}/${rows.length} 완료` : '아직 항목이 없어요.' }));
+        // 누가 몇 개 맡았는지 (남은 것 기준)
+        const left = rows.filter(r => !r.done), together = left.filter(r => !r.assignee || !members.some(m => m.user_id === r.assignee)).length;
+        whoBox.replaceChildren(...(rows.length ? [
+          U.memberChips(members.map(m => {
+            const all = rows.filter(r => r.assignee === m.user_id).length, rem = left.filter(r => r.assignee === m.user_id).length;
+            return { name: m.display_name, me: m.user_id === me.id, owner: m.user_id === ev.owner_id,
+              state: all && !rem ? 'ok' : '', note: !all ? '맡은 것 없음' : rem ? `남은 ${rem}개` : '다 챙김', icon: all && !rem ? '✓' : null };
+          }), '멤버별 담당 현황'),
+          together ? h('span', { class: 'hint', text: `다 같이 할 일 ${together}개 남음` }) : null].filter(Boolean) : []));
+        whoBox.hidden = !rows.length;
         const sortRows = arr => arr.slice().sort((a, b) => a.sort - b.sort);
         const group = (title, arr) => arr.length ? h('div', {}, h('div', { class: 'eyebrow', text: title }), h('ul', { class: 'checks' }, sortRows(arr).map(rowEl))) : null;
         const byMe = rows.filter(r => !r.done && r.assignee === me.id);
