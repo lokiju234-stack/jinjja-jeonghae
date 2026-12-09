@@ -1045,3 +1045,6 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .dbar-who-line{font-size:12.5px;font-weight:600;color:var(--muted)}
 @media (min-width:760px){.dbar{grid-template-columns:minmax(220px,340px) minmax(0,1fr) auto}}
 .who-load{display:grid;gap:6px}
+.mchip.owe{border-color:color-mix(in srgb,var(--no) 40%,var(--line));background:var(--no-soft)}
+.mchip.owe .mc-av{background:var(--no);color:#fff}
+.mchip.ok .mc-av,.mchip.owe .mc-av{font-size:13px}

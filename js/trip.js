@@ -1472,8 +1472,18 @@
         else if (rows.length && recordPanel.previousElementSibling == null) resultPanel.after(recordPanel);
         const total = rows.reduce((s, r) => s + r.amount, 0);
         const { net, tx } = settle();
+        // 멤버별 현황: 받을 돈 / 보낼 돈 / 정산 끝
+        const netOf = u => net.find(x => x.u === u) || { v: 0, paid: 0 };
+        const chips = U.memberChips(members.map(m => {
+          const x = netOf(m.user_id), v = Math.round(x.v);
+          return { name: m.display_name, me: m.user_id === me.id, owner: m.user_id === ev.owner_id,
+            state: !rows.length ? '' : v > 0 ? 'ok' : v < 0 ? 'owe' : '',
+            icon: rows.length && v > 0 ? '+' : rows.length && v < 0 ? '−' : null,
+            note: !rows.length ? '' : v > 0 ? `받을 돈 ${won(v)}` : v < 0 ? `보낼 돈 ${won(-v)}` : x.paid ? '정산 끝' : '낸 돈 없음' };
+        }), '멤버별 정산 현황');
         summary.replaceChildren(...[
           h('div', { class: 'stats' }, h('span', {}, '총 지출 ', h('b', { text: won(total) })), h('span', {}, '기록 ', h('b', { text: rows.length + '건' }))),
+          chips,
           tx.length ? h('ul', { class: 'tx' }, tx.map(t => h('li', { class: t.from === me.id ? 'mine' : t.to === me.id ? 'tome' : '' },
             h('b', { text: memberName(t.from) }), ' → ', h('b', { text: memberName(t.to) }),
             t.from === me.id ? h('span', { class: 'tx-tag', text: '내가 보낼 돈' }) : t.to === me.id ? h('span', { class: 'tx-tag', text: '내가 받을 돈' }) : null,
