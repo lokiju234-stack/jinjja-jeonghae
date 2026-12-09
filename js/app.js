@@ -222,6 +222,7 @@
   }
 
   // ───────── nav ─────────
+  async function signOut() { await withAuth(() => B.signOut()); me = null; store.del(window.EB.RETURN_KEY); renderNav(); go('#/'); }
   function renderNav() {
     const nav = document.getElementById('nav');
     if (me) {
@@ -229,7 +230,7 @@
         h('span', { class: 'who', text: me.name + '님' }),
         h('a', { class: 'btn small ghost', href: '#/' }, '내 여행'),
         h('a', { class: 'btn small ghost', href: '#/account' }, '내 정보'),
-        h('button', { class: 'btn small', type: 'button', onclick: async () => { await withAuth(() => B.signOut()); me = null; store.del(window.EB.RETURN_KEY); renderNav(); go('#/'); } }, '로그아웃'));
+        h('button', { class: 'btn small nav-out', type: 'button', onclick: signOut }, '로그아웃'));
     } else {
       nav.replaceChildren(
         h('a', { class: 'btn small ghost', href: '#/login' }, '로그인'),
@@ -428,8 +429,8 @@
       h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-end' },
         h('div', {}, h('div', { class: 'eyebrow', text: '내 여행' }), h('h1', { text: `${me.name}님, 이번엔 어디 갈까요?` })),
         h('a', { class: 'btn primary', href: '#/new' }, '+ 새 여행 만들기')),
-      (() => { const slot = h('div', { class: 'install-slot' }); drawInstall(slot); return slot; })(),
-      list);
+      list,
+      (() => { const slot = h('div', { class: 'install-slot' }); drawInstall(slot); return slot; })());
     let rows;
     try { rows = await B.myEvents(); }
     catch (e) { list.textContent = '여행 목록을 불러오지 못했어요. 새로고침해 주세요.'; return; }
@@ -706,6 +707,7 @@
         h('div', { class: 'row' },
           h('a', { class: 'btn small ghost', href: '#/terms' }, '이용약관'),
           h('a', { class: 'btn small ghost', href: '#/privacy' }, '개인정보 처리방침'))),
+      h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: '로그아웃' }), h('button', { class: 'btn small', type: 'button', onclick: signOut }, '로그아웃'))),
       delForm));
   }
 
@@ -894,8 +896,9 @@
         const cp = h('button', { class: 'btn small primary', type: 'button' }, '초대 링크 복사');
         const fb = h('input', { type: 'text', readonly: true, hidden: true, 'aria-label': '초대 링크' });
         cp.onclick = () => copyText(`[${S.ev.title}] 날짜랑 일정 여기서 같이 정하자\n${shareUrl(code)}`, cp, fb);
-        barBest.append(h('div', { class: 'eyebrow', text: '먼저 할 일' }),
-          h('div', { class: 'dbar-step' }, h('b', { text: '친구들을 초대해 주세요. ' }), '단톡방에 링크를 올리면 각자 되는 날을 표시해요.'), cp, fb);
+        barBest.append(...[h('div', { class: 'eyebrow', text: '먼저 할 일' }),
+          h('div', { class: 'dbar-step' }, h('b', { text: '친구들을 초대해 주세요. ' }), justCreated ? '위의 초대 링크를 단톡방에 올리면 각자 되는 날을 표시해요.' : '단톡방에 링크를 올리면 각자 되는 날을 표시해요.'),
+          justCreated ? null : cp, fb].filter(Boolean));
         return;
       }
       if (!ids.length || !top) {
@@ -1190,7 +1193,7 @@
             type: 'button', class: 'rec' + (n === 0 ? ' top' : ''), 'aria-pressed': String(!!on),
             onclick: () => { S.highlight = on ? null : { i: r.i, L: r.L }; S.selected = on ? null : r.s; renderResults(); }
           }, h('span', { class: 'rk', text: n + 1 }),
-            h('div', {}, h('div', { class: 'when', text: rLabel(r) + (r.L > 1 ? ` · ${lenLabel(S.nights)}` : '') }), why), pill),
+            h('div', {}, h('div', { class: 'when' }, rLabel(r), r.L > 1 ? h('span', { class: 'len' }, h('i', { text: ' · ' }), lenLabel(S.nights)) : null), why), pill),
             isOwner() ? h('button', {
               type: 'button', class: 'btn small ' + (isConf ? '' : 'primary'), disabled: isConf,
               onclick: async e => {

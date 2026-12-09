@@ -149,8 +149,8 @@
       }, isLocked(k) ? h('span', { class: 'tab-lock', 'aria-label': '잠김', text: '🔒' }) : null, label)));
     const body = h('div', { class: 'tab-body' });
     setPage(
+      justCreated ? h('div', { class: 'banner info' }, h('b', { text: '여행을 만들었어요! ' }), '아래 초대 링크를 단톡방에 올려 주세요.') : null,
       h('section', { class: 'panel ev-head' + (tab === 'home' && !focus ? '' : ' compact') },
-        justCreated ? h('div', { class: 'banner info' }, h('b', { text: '여행을 만들었어요. ' }), '초대 링크를 단톡방에 올려 주세요.') : null,
         h('div', {},
           h('div', { class: 'eyebrow', text: `방장 ${ev.owner_name || ''} · 멤버 ${members.length}명` }),
           h('h1', { text: ev.title }),
@@ -548,7 +548,7 @@
       }
       top.hidden = !top.firstChild;
       if (ev.date_mode === 'poll' && ev.start_date) {
-        U.datePoll(code, false, {
+        U.datePoll(code, justCreated, {
           mount: (...n) => pollBox.replaceChildren(...n), ev, members,
           direct: isOwner && !ev.confirmed_start ? () => h('section', { class: 'panel' },
             h('div', { class: 'panel-head' }, h('h2', { text: '날짜 직접 정하기' }), h('span', { class: 'hint', text: '추천에 없는 날짜도 돼요' })),
@@ -1450,11 +1450,13 @@
       const recordPanel = h('section', { class: 'panel' }, h('h2', { text: '쓴 돈 기록' }), formBox, list);
       mount(resultPanel, recordPanel);
       let rows = [];
+      let syncForm = () => {};
       async function load() { try { rows = await B.list('expenses', ev.id); if (!stale()) render(); } catch { list.replaceChildren(h('div', { class: 'banner err', text: '정산 내역을 불러오지 못했어요.' })); } }
       refresh = load;
       const settle = () => settleRows(rows);
       function render() {
         // 아직 기록이 없으면 "쓴 돈 기록"을 먼저 보여 줌 (결과는 기록이 생겨야 의미가 있음)
+        syncForm();
         if (!rows.length && resultPanel.previousElementSibling == null) recordPanel.after(resultPanel);
         else if (rows.length && recordPanel.previousElementSibling == null) resultPanel.after(recordPanel);
         const total = rows.reduce((s, r) => s + r.amount, 0);
@@ -1527,11 +1529,16 @@
         save.disabled = true;
         try {
           rows.push(await B.insert('expenses', { event_id: ev.id, title: ttl.value.trim(), amount: a, paid_by: payer.value, split: [...splitSel], spent_on: when.value || null, memo: memo.value.trim() }));
-          ttl.value = ''; amt.value = ''; memo.value = ''; notify(); render();
+          ttl.value = ''; amt.value = ''; memo.value = ''; formOpen = false; notify(); render();
         } catch (ex) { err.textContent = '기록하지 못했어요: ' + ex.message; err.hidden = false; }
         finally { save.disabled = false; }
       });
-      formBox.append(f);
+      // 기록이 있으면 폼은 접어 두고 버튼으로 열기 (휴대폰에서 목록이 폼에 밀리지 않게)
+      const openBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => { formOpen = true; syncForm(); ttl.focus(); } }, '+ 쓴 돈 기록하기');
+      let formOpen = false;
+      syncForm = () => { const show = formOpen || !rows.length; f.hidden = !show; openBtn.hidden = show; };
+      formBox.append(openBtn, f);
+      syncForm();
       list.replaceChildren(h('div', { class: 'empty', text: '불러오는 중…' }));
       load();
     }
