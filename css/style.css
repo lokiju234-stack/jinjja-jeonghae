@@ -1048,3 +1048,9 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .mchip.owe{border-color:color-mix(in srgb,var(--no) 40%,var(--line));background:var(--no-soft)}
 .mchip.owe .mc-av{background:var(--no);color:#fff}
 .mchip.ok .mc-av,.mchip.owe .mc-av{font-size:13px}
+
+/* v40 — 날짜 확정 뒤 계획 방식 다시 묻기 */
+.ask-box.mode-ask{width:min(640px,100%);max-height:calc(100dvh - 40px);overflow:auto;gap:10px}
+.mode-ask .eyebrow{color:var(--ok)}
+.mode-ask .ask-title{font-size:19px}
+@media (max-width:560px){.ask-box.mode-ask{padding:16px}.mode-ask .plan-mode-pick{grid-template-columns:1fr}}

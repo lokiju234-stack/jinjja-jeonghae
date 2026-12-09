@@ -112,7 +112,10 @@
       free: { name: '자유롭게 정해요', tag: '누구나 편집', desc: '뼈대부터 세부 일정까지 누구나 짤 수 있어요.' },
     };
     const MODE_SET_KEY = 'eb-mode-set-' + ev.id; // 방장이 계획 방식을 한 번 골랐는지 (이 기기)
-    const markModeSet = () => { try { localStorage.setItem(MODE_SET_KEY, '1'); } catch {} };
+    // 날짜가 확정되면 계획 방식을 한 번 더 물어봄 (확정된 날짜마다 한 번, 이 기기)
+    const RECHECK_KEY = 'eb-mode-recheck-' + ev.id;
+    const markModeSet = () => { try { localStorage.setItem(MODE_SET_KEY, '1'); if (ev.confirmed_start) localStorage.setItem(RECHECK_KEY, ev.confirmed_start); } catch {} };
+    const needRecheck = () => { if (!isOwner || !ev.confirmed_start) return false; try { return localStorage.getItem(RECHECK_KEY) !== ev.confirmed_start; } catch { return false; } };
     const modeSet = () => { try { return !!localStorage.getItem(MODE_SET_KEY); } catch { return true; } };
     function modeCards(cur, onPick) {
       return h('div', { class: 'mode-pick plan-mode-pick', role: 'radiogroup', 'aria-label': '계획 방식' },
@@ -174,6 +177,40 @@
     }
     const renderers = { home: tabHome, dates: tabDates, plan: tabPlan, check: tabCheck, money: tabMoney, diary: tabDiary, people: tabPeople };
     if (focus) focusDates(); else if (isLocked(tab)) lockedTab(); else renderers[tab]();
+    if (!focus && !isLocked(tab) && (tab === 'home' || tab === 'plan') && needRecheck()) modeRecheck();
+
+    // ═══════════════ 날짜 확정 뒤: 계획 방식 다시 묻기 (방장) ═══════════════
+    function modeRecheck() {
+      const cur = MODES[ev.plan_mode] ? ev.plan_mode : 'free';
+      const had = modeSet();
+      const msg = h('p', { class: 'hint', role: 'status' });
+      let done = false;
+      const close = () => {
+        if (done) return; done = true;
+        markModeSet();
+        document.removeEventListener('keydown', onKey, true);
+        wrap.classList.add('out'); setTimeout(() => wrap.remove(), 140);
+      };
+      const keep = h('button', { class: 'btn primary', type: 'button', onclick: close }, had ? '지금 방식 그대로 할게요' : '이 방식으로 할게요');
+      const box = h('div', { class: 'ask-box mode-ask', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mode-ask-t' },
+        h('div', { class: 'eyebrow', text: `날짜 확정 · ${D.rangeText(ev.confirmed_start, ev.confirmed_end)}` }),
+        h('h2', { id: 'mode-ask-t', class: 'ask-title', text: had ? '날짜가 정해졌어요! 일정 짜는 방식은 그대로 갈까요?' : '날짜가 정해졌어요! 일정은 어떻게 짤까요?' }),
+        h('p', { class: 'ask-body', text: had ? `지금 방식은 「${MODES[cur].name}」. 다른 방식이 낫겠다면 골라 주세요.` : '방식을 고르면 멤버들 화면도 그에 맞게 바뀌어요.' }),
+        modeCards(cur, async k => {
+          if (k === cur) { close(); return; }
+          markModeSet(); // 저장 중에 화면이 새로 그려져도 다시 묻지 않도록 먼저 기록
+          try { await B.updateEvent(ev.id, { plan_mode: k }); ev.plan_mode = k; close(); notify(); U.route(); }
+          catch (e) { msg.textContent = '방식을 바꾸지 못했어요: ' + e.message; }
+        }),
+        h('p', { class: 'hint', text: '바꿔도 적어 둔 일정은 그대로 남아요. 나중에 멤버·설정에서도 바꿀 수 있어요.' }),
+        msg, h('div', { class: 'ask-btns' }, keep));
+      const wrap = h('div', { class: 'ask-wrap', onclick: e => { if (e.target === wrap) close(); } }, box);
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+      document.addEventListener('keydown', onKey, true);
+      addCleanup(() => { if (!done) { done = true; document.removeEventListener('keydown', onKey, true); wrap.remove(); } });
+      document.body.append(wrap);
+      keep.focus();
+    }
 
     // ═══════════════ 집중 화면: 날짜부터 ═══════════════
     function focusDates() {
@@ -728,7 +765,7 @@
       }
       function renderMode() {
         // 처음 한 번만 여기서 고르고, 그 뒤로는 한 줄 요약 (바꾸기는 멤버·설정에서)
-        if (isOwner && !modeSet() && !items.length && !segs.length) {
+        if (isOwner && !modeSet() && !needRecheck() && !items.length && !segs.length) {
           modeBox.className = 'panel plan-mode';
           put(modeBox,
             h('div', {}, h('div', { class: 'eyebrow', text: '먼저 정해 주세요' }), h('h2', { text: '계획을 어떻게 짤까요?' })),
@@ -858,7 +895,7 @@
           kids.push(h('div', { class: `seg-band seg-${sg.color}` + (prev ? ' after' : ''), style: bandStyle },
             h('span', { class: 'seg-label', style: sameStartBefore ? `left:${12 + sameStartBefore * 140}px` : null },
               h('i', { class: 'seg-dot' }), h('b', { text: sg.name }), h('span', { text: segRange(sg) + segDates(sg) }),
-              sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null)));
+              sg.assignee && mode === 'zones' ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null)));
         });
         for (let i = 0; i < days; i++) {
           const here = vs.filter(sg => sg.start_day <= i && sg.end_day >= i);
@@ -913,7 +950,7 @@
                 title: canSkeleton ? `${sg.name} 고치기` : sg.name, onclick: canSkeleton ? () => openSegForm(sg) : null
               }, h('i', { class: 'seg-dot' }), h('b', { text: sg.name }),
                 sg.start_day === i ? h('span', { text: segRange(sg) }) : h('span', { text: '이어서' }),
-                sg.assignee ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null)))
+                sg.assignee && mode === 'zones' ? h('span', { class: 'seg-who', text: '담당 ' + memberName(sg.assignee) }) : null)))
                 : h('span', { class: 'hint', text: canSkeleton ? '지역 미정' : '미정' })),
             canSkeleton ? h('button', { type: 'button', class: 'btn small ghost sk-add', title: `${i + 1}일차부터 구간 추가`, onclick: () => openSegForm(null, i) }, '+ 지역') : null);
         });
@@ -1110,7 +1147,9 @@
               notify(); render();
             } catch { say('좋아요를 누르지 못했어요.'); }
           } }, '👍 ', h('b', { text: String(vs.length) })) : null;
-        const confirm = isOwner && mode === 'together' ? h('button', { type: 'button', class: 'btn small ' + (prop ? 'primary' : 'ghost'), onclick: async () => {
+        // 확정: 다같이 정해요는 방장, 다른 방식에선 (방식을 바꾸기 전에 올라온) 남은 후보를 고칠 수 있는 사람
+        const canConfirm = mode === 'together' ? isOwner : prop && canEdit(x);
+        const confirm = canConfirm ? h('button', { type: 'button', class: 'btn small ' + (prop ? 'primary' : 'ghost'), onclick: async () => {
           try { Object.assign(x, await B.update('plan_items', x.id, { status: prop ? 'set' : 'proposal' })); notify(); render(); say(prop ? '일정에 확정했어요.' : '후보로 돌렸어요.'); } catch { say('바꾸지 못했어요.'); }
         } }, prop ? '확정하기' : '후보로') : null;
         const cs = commentsOf(x);
@@ -1138,7 +1177,7 @@
                   ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow', class: `maplink own mk-${linkInfo.kind}` }, h('i'), `${MAPS[linkInfo.kind].label} 링크`)
                   : h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, '참고 링크')) : null,
                 byName ? h('span', { class: 'by', text: `${byName} ${prop ? '올림' : '작성'}` }) : null) : null),
-            h('div', { class: 'item-actions' }, vote, confirm, talk, edit, move, del)),
+            h('div', { class: 'item-actions' }, vote, prop ? confirm : null, talk, edit, move, del)),
           threadOpen ? thread(x, cs) : null,
           editBox].filter(Boolean));
         ctxMenu(row, () => [
@@ -1366,7 +1405,7 @@
         const lines = [`[${ev.title}] 일정표 (${D.tripSummary(ev).label})`];
         const vs = visSegs();
         for (let i = 0; i < days; i++) {
-          vs.filter(sg => sg.start_day === i).forEach(sg => lines.push('', `◆ ${sg.name} (${segRange(sg)}${segDates(sg)})` + (sg.assignee ? ` · 담당 ${memberName(sg.assignee)}` : '')));
+          vs.filter(sg => sg.start_day === i).forEach(sg => lines.push('', `◆ ${sg.name} (${segRange(sg)}${segDates(sg)})` + (sg.assignee && mode === 'zones' ? ` · 담당 ${memberName(sg.assignee)}` : '')));
           const arr = sorted(items.filter(x => x.day_index === i)); if (!arr.length) continue;
           lines.push('', `■ ${dayLabel(i)}`);
           arr.forEach(x => lines.push(`- ${statusOf(x) === 'proposal' ? '(후보) ' : ''}${x.start_time ? x.start_time.slice(0, 5) + ' ' : ''}${x.title}${x.place ? ' @' + x.place : ''}${x.cost ? ' (' + won(x.cost) + ')' : ''}`));
