@@ -1235,3 +1235,6 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
   .item.locked .item-main{grid-template-columns:0 0 minmax(0,1fr) auto}
   .item-actions{grid-column:auto;align-self:start;justify-content:flex-end;max-width:320px}
 }
+/* v50 일정 칸을 누르면 지도가 그 장소로 */
+.day-sec.has-map .item.has-pin{cursor:pointer}
+.day-sec.has-map .item.has-pin:hover:not(.on-map){border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}

@@ -1342,7 +1342,7 @@
         const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
         const whoTag = mode === 'zones' && i != null ? h('span', { class: 'zone-tag' + (zone.some(sg => sg.assignee === me.id) ? ' me' : ''), text: zone.length ? '담당 ' + [...new Set(zone.map(sg => memberName(sg.assignee)))].join(', ') : '담당 없음' }) : null;
         // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
-        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.filter(mapShared).map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
+        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.filter(x => mapShared(x) || x.created_by === me.id).map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
         const pinNo = new Map(pins.map((p, k) => [p.x.id, k + 1]));
         const list = h('ol', { class: 'items', 'data-day': key });
         let mapBox = null, show = null;
@@ -1427,7 +1427,13 @@
       function itemRow(x, n, show) {
         const editable = canEdit(x);
         const prop = statusOf(x) === 'proposal';
-        const row = h('li', { class: 'item' + (x.done ? ' done' : '') + (prop ? ' proposal' : '') + (editable ? '' : ' locked'), 'data-id': String(x.id) });
+        const row = h('li', { class: 'item' + (x.done ? ' done' : '') + (prop ? ' proposal' : '') + (editable ? '' : ' locked') + (n && show ? ' has-pin' : ''), 'data-id': String(x.id) });
+        // 일정 칸을 누르면 옆 지도가 이 일정 장소로 바뀜 (버튼·입력칸·링크·댓글은 제외)
+        if (n && show) row.addEventListener('click', e => {
+          if (e.target.closest('button, a, input, select, textarea, label, .item-form, .thread, .grip')) return;
+          if (getSelection && String(getSelection()).length) return;
+          show(x.id, true);
+        });
         const draggable = editable && pref.step !== 'vote' && pref.step !== 'skeleton';
         const grip = draggable ? h('button', { type: 'button', class: 'grip', 'data-grip': String(x.id), 'aria-label': `${x.title} 옮기기 (위아래 화살표로 순서 바꾸기)`, title: '끌어서 옮기기' }) : null;
         if (grip) {
