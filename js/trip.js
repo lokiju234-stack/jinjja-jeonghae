@@ -995,6 +995,8 @@
 
       const openForms = new Set();
       const openThreads = new Set();
+      const openRows = new Set(); // 휴대폰에서 탭해서 펼친 일정
+      const touchUI = matchMedia('not ((hover: hover) and (pointer: fine))');
       const collapsed = new Set();
       let segFormOpen = false, drag = null, skOpen = false;
       let active = null; // 도구 막대로 일정을 넣을 날 ('0','1',…, 'idea')
@@ -1417,7 +1419,7 @@
           places.length >= 2 && pref.step !== 'skeleton' ? { icon: '🧭', label: '하루 동선 길찾기', run: () => window.open(routeUrl(places.slice(0, 10)), '_blank', 'noopener') } : null,
           arr.length ? { icon: '📋', label: '이 날 일정 복사', run: () => U.copyQuiet([i == null ? '아이디어 보관함' : dayLabel(i), ...arr.map(x => '· ' + [x.start_time ? x.start_time.slice(0, 5) : '', x.title].filter(Boolean).join(' '))].join('\n')) } : null,
         ]);
-        return h('section', { class: 'panel day-sec' + (arr.length ? ' dense' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
+        return h('section', { class: 'panel day-sec' + (arr.length ? ' dense' : '') + (arr.length >= 5 ? ' many' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
           onpointerdown: () => { if (active !== key) setActive(key); }, onfocusin: () => { if (active !== key) setActive(key); } },
           head,
           isCollapsed ? null : h('div', { class: 'day-body' }, main, mapBox));
@@ -1427,12 +1429,18 @@
       function itemRow(x, n, show) {
         const editable = canEdit(x);
         const prop = statusOf(x) === 'proposal';
-        const row = h('li', { class: 'item' + (x.done ? ' done' : '') + (prop ? ' proposal' : '') + (editable ? '' : ' locked') + (n && show ? ' has-pin' : ''), 'data-id': String(x.id) });
-        // 일정 칸을 누르면 옆 지도가 이 일정 장소로 바뀜 (버튼·입력칸·링크·댓글은 제외)
-        if (n && show) row.addEventListener('click', e => {
+        const row = h('li', { class: 'item' + (x.done ? ' done' : '') + (prop ? ' proposal' : '') + (editable ? '' : ' locked') + (n && show ? ' has-pin' : '') + (openRows.has(x.id) ? ' open' : ''), 'data-id': String(x.id) });
+        // 일정 칸을 누르면: 옆 지도가 이 장소로 바뀌고, 휴대폰에서 일정 많은 날이면 접힌 칸이 펼쳐지거나 접힘
+        // (버튼·입력칸·링크·댓글은 제외)
+        row.addEventListener('click', e => {
           if (e.target.closest('button, a, input, select, textarea, label, .item-form, .thread, .grip')) return;
           if (getSelection && String(getSelection()).length) return;
-          show(x.id, true);
+          if (row.closest('.day-sec.many') && touchUI.matches) {
+            const on = !row.classList.contains('open');
+            row.classList.toggle('open', on); row.setAttribute('aria-expanded', String(on));
+            if (on) openRows.add(x.id); else openRows.delete(x.id);
+          }
+          if (n && show) show(x.id, true);
         });
         const draggable = editable && pref.step !== 'vote' && pref.step !== 'skeleton';
         const grip = draggable ? h('button', { type: 'button', class: 'grip', 'data-grip': String(x.id), 'aria-label': `${x.title} 옮기기 (위아래 화살표로 순서 바꾸기)`, title: '끌어서 옮기기' }) : null;

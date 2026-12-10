@@ -1238,3 +1238,15 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 /* v50 일정 칸을 누르면 지도가 그 장소로 */
 .day-sec.has-map .item.has-pin{cursor:pointer}
 .day-sec.has-map .item.has-pin:hover:not(.on-map){border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}
+/* v52 휴대폰(마우스 없는 기기): 일정 5개 이상인 날은 한 줄로 접고, 탭하면 펼침 */
+@media not ((hover:hover) and (pointer:fine)){
+  .day-sec.many .item{position:relative;cursor:pointer;transition:padding .2s ease,box-shadow .2s ease}
+  .day-sec.many .item:not(.open):not(.thread-open){padding-top:7px;padding-bottom:7px;padding-right:30px;row-gap:0}
+  .day-sec.many .item .item-place,.day-sec.many .item .item-meta,.day-sec.many .item .item-actions{max-height:200px;opacity:1;overflow:hidden;transition:max-height .25s ease,opacity .2s ease}
+  .day-sec.many .item:not(.open):not(.thread-open) .item-place,.day-sec.many .item:not(.open):not(.thread-open) .item-meta,.day-sec.many .item:not(.open):not(.thread-open) .item-actions{max-height:0;opacity:0;margin:0;padding-top:0;padding-bottom:0}
+  .day-sec.many .item:not(.open):not(.thread-open) .item-main{row-gap:0}
+  .day-sec.many .item::after{content:'';position:absolute;right:12px;top:15px;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s ease}
+  .day-sec.many .item.open::after,.day-sec.many .item.thread-open::after{transform:rotate(-135deg);top:19px}
+  .day-sec.many .item.open{box-shadow:0 8px 22px -14px rgb(0 0 0 / .5)}
+}
+@media not ((hover:hover) and (pointer:fine)) and (prefers-reduced-motion:reduce){.day-sec.many .item,.day-sec.many .item *,.day-sec.many .item::after{transition:none}}
