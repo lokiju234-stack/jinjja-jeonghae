@@ -1149,3 +1149,51 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .join-acct{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);font-size:14px}
 .join-dup{display:grid;gap:8px}
 .join-dup p{margin:0}
+/* v45 첫 화면 숙소 사진 ↔ 지도 */
+.cv-media{position:relative;display:grid;grid-template-rows:auto 1fr;gap:8px;min-height:260px}
+.cv-seg{display:inline-flex;justify-self:start;padding:3px;gap:2px;border-radius:999px;background:var(--sunk);border:1px solid var(--line)}
+.cv-seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:5px 12px;border-radius:999px;cursor:pointer}
+.cv-seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .15)}
+.cv-pane{grid-row:2;grid-column:1;transition:opacity .45s ease;min-height:240px;display:grid}
+.cv-pane>*{min-height:240px}
+.cv-media[data-view="photo"] .cv-pane-map,.cv-media[data-view="map"] .cv-pane-photo{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .45s ease,visibility 0s .45s}
+.cv-photo-wrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--sunk)}
+.cv-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:cv-fade .5s ease}
+@keyframes cv-fade{from{opacity:.3}to{opacity:1}}
+.cv-nav{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;border:0;background:rgb(0 0 0 / .45);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.cv-nav.prev{left:8px}.cv-nav.next{right:8px}
+.cv-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px}
+.cv-dots button{width:7px;height:7px;padding:0;border-radius:50%;border:0;background:rgb(255 255 255 / .55);cursor:pointer}
+.cv-dots button.on{background:#fff;width:18px;border-radius:4px}
+.cv-staylink{position:absolute;left:8px;top:8px;padding:4px 10px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;box-shadow:0 2px 8px rgb(0 0 0 / .2)}
+.cv-tools{display:flex;gap:6px;flex-wrap:wrap}
+.cv-up-msg{font-size:13px;color:var(--muted)}
+.cv-up-msg:empty{display:none}
+@media (prefers-reduced-motion:reduce){.cv-pane,.cv-photo{transition:none;animation:none}}
+
+/* v45 일정표 지도 켜기 버튼 (기본 꺼짐, 눈에 띄게) */
+.pt-right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pt-map{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:var(--accent);background:color-mix(in oklab,var(--accent) 12%,var(--surface));border:1.5px solid var(--accent)}
+.pt-map:hover{background:color-mix(in oklab,var(--accent) 20%,var(--surface))}
+.pt-map.on{color:#fff;background:var(--accent)}
+.pt-map-sw{position:relative;width:26px;height:15px;border-radius:999px;background:color-mix(in oklab,var(--accent) 30%,var(--surface));margin-left:2px}
+.pt-map-sw::after{content:'';position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--surface);transition:transform .2s}
+.pt-map.on .pt-map-sw{background:rgb(255 255 255 / .35)}
+.pt-map.on .pt-map-sw::after{transform:translateX(11px)}
+.pt-map.hint{animation:pt-pulse 1.6s ease-in-out 4}
+@keyframes pt-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in oklab,var(--accent) 45%,transparent)}50%{box-shadow:0 0 0 7px color-mix(in oklab,var(--accent) 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){.pt-map.hint{animation:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--accent) 35%,transparent)}}
+
+/* v45 일정이 많은 날은 살짝 작게, 마우스를 올리면 커짐 (마우스가 있는 기기에서만) */
+@media (hover:hover) and (pointer:fine){
+  .day-sec.dense .item{padding:6px 10px;gap:4px;transition:padding .2s ease,transform .2s ease,box-shadow .2s ease}
+  .day-sec.dense .item .item-title{font-size:.93em;transition:font-size .2s ease}
+  .day-sec.dense .item .item-place,.day-sec.dense .item .item-meta,.day-sec.dense .item .item-actions{max-height:0;opacity:0;overflow:hidden;transition:max-height .25s ease,opacity .2s ease}
+  .day-sec.dense .item:hover,.day-sec.dense .item:focus-within{padding:10px 12px;gap:8px;transform:scale(1.015);box-shadow:0 8px 22px -12px rgb(0 0 0 / .45);position:relative;z-index:2}
+  .day-sec.dense .item:hover .item-title,.day-sec.dense .item:focus-within .item-title{font-size:1em}
+  .day-sec.dense .item:hover .item-place,.day-sec.dense .item:hover .item-meta,.day-sec.dense .item:hover .item-actions,
+  .day-sec.dense .item:focus-within .item-place,.day-sec.dense .item:focus-within .item-meta,.day-sec.dense .item:focus-within .item-actions{max-height:200px;opacity:1}
+  .day-sec.dense .item.thread-open .item-actions{max-height:200px;opacity:1}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){.day-sec.dense .item{transition:none}.day-sec.dense .item:hover{transform:none}}
+@media (max-width:560px){.pt-map{padding:6px 9px}.pt-map .pt-map-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.pt-right{flex:none}}

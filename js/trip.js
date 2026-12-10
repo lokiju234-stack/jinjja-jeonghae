@@ -49,6 +49,17 @@
   const mapBtns = q => Object.entries(MAPS).map(([k, m]) =>
     window.EBUI.h('a', { href: m.url(q), target: '_blank', rel: 'noopener noreferrer', class: `maplink mk-${k}`, title: `${m.label}에서 열기` }, window.EBUI.h('i'), m.label));
 
+  // 링크가 어느 사이트인지 (여기어때, 에어비앤비 같은 이름)
+  function siteLabel(u) {
+    const info = mapLinkInfo(u); if (info) return MAPS[info.kind].label;
+    let host = ''; try { host = new URL(u).hostname.replace(/^(www|m)\./, ''); } catch { return '링크'; }
+    const known = [[/blog\.naver/, '네이버 블로그'], [/tistory/, '티스토리'], [/brunch/, '브런치'], [/instagram/, '인스타그램'], [/youtu\.?be/, '유튜브'],
+      [/airbnb/, '에어비앤비'], [/yanolja/, '야놀자'], [/yeogi|goodchoice/, '여기어때'], [/booking\.com/, '부킹닷컴'], [/agoda/, '아고다'],
+      [/trip\.com/, '트립닷컴'], [/hotels\.com/, '호텔스닷컴'], [/tripadvisor/, '트립어드바이저'], [/myrealtrip/, '마이리얼트립'], [/naver/, '네이버']];
+    const k = known.find(([re]) => re.test(host));
+    return k ? k[1] : host;
+  }
+
   // 사진: 긴 변 1600px JPEG 로 다시 그려서 올림 (용량 절약 + 위치 정보 등 사진 속 메타데이터 제거)
   async function shrinkPhoto(file) {
     if (!/^image\//.test(file.type || '')) throw new Error('사진 파일만 올릴 수 있어요.');
@@ -99,6 +110,7 @@
     // 여행지: 서버 업데이트(008) 전이면 dest_mode 칸이 없어서 기능 전체를 숨김
     const destOn = 'dest_mode' in ev;
     const askDest = destOn && ev.dest_mode === 'ask'; // "팀원들한테 추천 받고 싶어요"를 고른 여행만 어디로 탭이 보임
+    const coverOn = 'cover_photos' in ev; // 첫 화면 숙소 사진 (서버 업데이트 010 전이면 숨김)
     const TABS_V = TABS.filter(([k]) => k !== 'where' || askDest);
     const tabKeys = TABS_V.map(t => t[0]);
     const defTab = 'home';
@@ -440,7 +452,8 @@
         let urls = {};
         const recent = (diary || []).slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
         const thumbs = recent.flatMap(r => r.photos || []).slice(0, 6);
-        if (thumbs.length) { try { urls = await B.photoUrls(thumbs); } catch {} }
+        const covers = coverOn ? (ev.cover_photos || []) : [];
+        if (thumbs.length || covers.length) { try { urls = await B.photoUrls([...new Set([...thumbs, ...covers])]); } catch {} }
         if (stale()) return;
         render({ items: items || [], segs: segs || [], checks: checks || [], exps: exps || [], diary: recent, resp, urls, thumbs, ideas: dIdeas, dvotes: dVotes || [] });
       }
@@ -701,9 +714,10 @@
           h('span', {}, '🗓 ', h('b', { text: D.nightsLabel(days) })),
           mode0() ? h('span', {}, '🧭 ', h('b', { text: mode0() })) : null,
           cost ? h('span', {}, '💰 1인당 ', h('b', { text: won(Math.round(cost / Math.max(1, members.length))) })) : null);
-        // 지도
+        // 지도 · 숙소 사진
         const q = dest || firstPlace;
-        const mapBox = q
+        const mapBox = coverMedia(mapPane(q), d, !!q);
+        function mapPane(q) { return q
           ? h('div', { class: 'cv-map' },
             h('iframe', { class: 'map-iframe', loading: 'lazy', title: `${q} 지도`, referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true,
               src: `https://www.google.com/maps?q=${enc(q)}&hl=ko&z=${dest ? 11 : 13}&output=embed` }),
@@ -711,6 +725,7 @@
           : h('div', { class: 'cv-map empty' }, h('span', { class: 'cv-map-ic', 'aria-hidden': 'true', text: '🗺' }),
             h('p', { text: askDest ? '여행지가 정해지면 지도가 떠요.' : '여행지를 정하면 여기 지도가 떠요.' }),
             isOwner && destOn && !askDest ? h('a', { class: 'btn small', href: `#/e/${code}/people` }, '여행지 정하기') : askDest ? h('a', { class: 'btn small', href: `#/e/${code}/where` }, '후보 보러 가기') : null);
+        }
         return h('section', { class: 'panel cover', 'aria-label': '여행 한눈에' },
           h('div', { class: 'cv-info' },
             h('div', { class: 'cv-where' }, h('span', { class: 'eyebrow', text: '어디로' }), where),
@@ -724,6 +739,84 @@
           mapBox);
       }
       const mode0 = () => (MODES[ev.plan_mode] ? MODES[ev.plan_mode].name : '');
+      // ═════ 첫 화면 오른쪽: 숙소 사진 ↔ 지도 (둘 다 있으면 번갈아 보여 주고, 누르면 멈춤)
+      let coverTimer = 0, slideTimer = 0;
+      addCleanup(() => { clearInterval(coverTimer); clearInterval(slideTimer); });
+      function coverMedia(mapEl, d, hasMap) {
+        clearInterval(coverTimer); clearInterval(slideTimer);
+        const photos = coverOn ? (ev.cover_photos || []).filter(p => d.urls[p]) : [];
+        const stay = d.items.find(x => x.category === 'stay' && safeUrl(x.link)) || d.items.find(x => safeUrl(x.link) && /yeogi|goodchoice|yanolja|airbnb|booking\.com|agoda|hotels\.com|trip\.com/.test(x.link));
+        const stayLink = stay ? safeUrl(stay.link) : '';
+        const canUp = coverOn && isOwner;
+        const mapEl0 = mapEl;
+        if (!photos.length && !canUp && !stayLink) return mapEl0;
+        const msg = h('span', { class: 'cv-up-msg', role: 'status' });
+        const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+        file.onchange = async () => {
+          const fs = [...file.files].slice(0, 8 - photos.length); file.value = '';
+          if (!fs.length) { msg.textContent = '사진은 8장까지 올릴 수 있어요.'; return; }
+          msg.textContent = '올리는 중…';
+          try {
+            const paths = [];
+            for (const f of fs) paths.push(await B.uploadPhoto(ev.id, await shrinkPhoto(f)));
+            Object.assign(ev, await B.updateEvent(ev.id, { cover_photos: [...(ev.cover_photos || []), ...paths].slice(0, 8) }));
+            notify(); load();
+          } catch (e) { msg.textContent = '올리지 못했어요: ' + ((e && e.message) || ''); }
+        };
+        const upBtn = label => h('button', { class: 'btn small', type: 'button', onclick: () => file.click() }, label);
+        let idx = 0;
+        const img = h('img', { class: 'cv-photo', alt: stay ? `${stay.title} 사진` : '숙소 사진', decoding: 'async' });
+        const dots = h('div', { class: 'cv-dots' });
+        const showSlide = n => {
+          idx = (n + photos.length) % photos.length; img.src = d.urls[photos[idx]];
+          dots.replaceChildren(...(photos.length > 1 ? photos.map((_, k) => h('button', { type: 'button', class: k === idx ? 'on' : '', 'aria-label': `${k + 1}번째 사진`, onclick: () => { stopAuto(); showSlide(k); } })) : []));
+        };
+        const removeCur = async () => {
+          const p = photos[idx];
+          if (!await ask({ title: '이 사진을 뺄까요?', body: '첫 화면에서 빠지고 사진 파일도 지워져요.', ok: '빼기' })) return;
+          try { Object.assign(ev, await B.updateEvent(ev.id, { cover_photos: (ev.cover_photos || []).filter(x => x !== p) })); B.deletePhotos([p]).catch(() => {}); notify(); load(); }
+          catch { msg.textContent = '빼지 못했어요.'; }
+        };
+        const stayBtn = stayLink ? h('a', { class: 'cv-staylink', href: stayLink, target: '_blank', rel: 'noopener noreferrer nofollow' }, `🏨 ${siteLabel(stayLink)}에서 숙소 보기 ↗`) : null;
+        const photoEl = photos.length
+          ? h('div', { class: 'cv-photo-wrap' }, img,
+            photos.length > 1 ? h('button', { type: 'button', class: 'cv-nav prev', 'aria-label': '이전 사진', onclick: () => { stopAuto(); showSlide(idx - 1); } }, '‹') : null,
+            photos.length > 1 ? h('button', { type: 'button', class: 'cv-nav next', 'aria-label': '다음 사진', onclick: () => { stopAuto(); showSlide(idx + 1); } }, '›') : null,
+            dots, stayBtn)
+          : h('div', { class: 'cv-map empty cv-photo-empty' }, h('span', { class: 'cv-map-ic', 'aria-hidden': 'true', text: '🏨' }),
+            h('p', { text: canUp ? '예약한 숙소 사진을 올려 두면 여기 크게 떠요.' : '방장이 숙소 사진을 올리면 여기 떠요.' }),
+            h('div', { class: 'row', style: 'justify-content:center' }, canUp ? upBtn('숙소 사진 올리기') : null, stayLink ? h('a', { class: 'btn small ghost', href: stayLink, target: '_blank', rel: 'noopener noreferrer nofollow' }, `${siteLabel(stayLink)}에서 보기 ↗`) : null));
+        if (photos.length) {
+          showSlide(0);
+          if (photos.length > 1) slideTimer = setInterval(() => { if (!document.hidden && view_ === 'photo') showSlide(idx + 1); }, 4500);
+          if (canUp) ctxMenu(photoEl, () => [
+            { icon: '＋', label: '사진 더 올리기', disabled: photos.length >= 8, run: () => file.click() },
+            { icon: '🗑', label: '이 사진 빼기', danger: true, run: removeCur },
+          ]);
+        }
+        const wrap = h('div', { class: 'cv-media' });
+        let view_ = photos.length ? 'photo' : 'map';
+        const segP = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { stopAuto(); setView('photo'); } }, '🏨 숙소 사진');
+        const segM = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { stopAuto(); setView('map'); } }, '🗺 지도');
+        const setView = v => {
+          view_ = v; wrap.dataset.view = v;
+          segP.setAttribute('aria-pressed', String(v === 'photo')); segM.setAttribute('aria-pressed', String(v === 'map'));
+        };
+        const stopAuto = () => { clearInterval(coverTimer); coverTimer = 0; };
+        wrap.append(...[
+          h('div', { class: 'cv-seg', role: 'group', 'aria-label': '사진·지도 바꾸기' }, segP, segM),
+          h('div', { class: 'cv-pane cv-pane-photo' }, photoEl),
+          h('div', { class: 'cv-pane cv-pane-map' }, mapEl0),
+          canUp && photos.length ? h('div', { class: 'cv-tools' }, photos.length < 8 ? upBtn('＋ 사진') : null, h('button', { class: 'btn small ghost', type: 'button', onclick: removeCur }, '이 사진 빼기')) : null,
+          msg, file].filter(Boolean));
+        setView(view_);
+        // 사진과 지도가 둘 다 있으면 8초마다 번갈아 (움직임 줄이기 설정이면 안 함)
+        if (photos.length && hasMap && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+          coverTimer = setInterval(() => { if (!document.hidden) setView(view_ === 'photo' ? 'map' : 'photo'); }, 8000);
+        wrap.addEventListener('pointerdown', stopAuto);
+        wrap.addEventListener('focusin', stopAuto);
+        return wrap;
+      }
       function render(d) {
         coverHost.replaceChildren(coverCard(d));
         guideHost.replaceChildren(guideCard(d));
@@ -854,7 +947,7 @@
 
       // ── 보기 설정 (기기마다 기억)
       const PREF_KEY = 'eb-plan-view';
-      const pref = Object.assign({ step: 'all', map: true, cost: true, details: true, hideDone: false, compact: false, mine: false },
+      const pref = Object.assign({ step: 'all', showMap: false, cost: true, details: true, hideDone: false, compact: false, mine: false },
         (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })());
       if (!STEPS.some(s => s[0] === pref.step)) pref.step = 'all';
       const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(pref)); } catch {} };
@@ -1016,7 +1109,7 @@
         const view = h('details', { class: 'pt-view' },
           h('summary', {}, '보기 설정'),
           h('div', { class: 'pt-menu' },
-            opt('map', '일정 옆에 지도'), opt('details', '장소·메모·링크'), opt('cost', '비용'),
+            opt('details', '장소·메모·링크'), opt('cost', '비용'),
             opt('compact', '한 줄로 간단히'), opt('hideDone', '다 한 일정 숨기기'),
             mode === 'zones' ? opt('mine', '내 구간 말고는 흐리게') : null,
             h('div', { class: 'pt-menu-row' },
@@ -1024,7 +1117,13 @@
               h('button', { type: 'button', class: 'btn small ghost', onclick: () => { for (let i = 0; i < days; i++) collapsed.add(String(i)); render(); } }, '모두 접기'))));
         const wasOpen = toolbar.querySelector('.pt-view') && toolbar.querySelector('.pt-view').open;
         if (wasOpen) view.open = true;
-        put(toolbar, h('div', { class: 'pt-top' }, h('div', { class: 'pt-steps' }, stepBtns), view), jump);
+        // 지도는 기본으로 꺼 두고, 묻히지 않게 눈에 띄는 버튼으로 켜고 끔 (처음 한 번은 반짝임)
+        let seen = true; try { seen = !!localStorage.getItem('eb-map-toggle-seen'); } catch {}
+        const mapT = h('button', { type: 'button', class: 'pt-map' + (pref.showMap ? ' on' : '') + (seen ? '' : ' hint'), 'aria-pressed': String(!!pref.showMap),
+          title: '일차마다 일정 옆에 지도를 띄워요',
+          onclick: () => { pref.showMap = !pref.showMap; savePref(); try { localStorage.setItem('eb-map-toggle-seen', '1'); } catch {} render(); } },
+          h('span', { 'aria-hidden': 'true', text: '🗺' }), h('span', { class: 'pt-map-t', text: pref.showMap ? '지도 켜짐' : '지도 보기' }), h('span', { class: 'pt-map-sw', 'aria-hidden': 'true' }));
+        put(toolbar, h('div', { class: 'pt-top' }, h('div', { class: 'pt-steps' }, stepBtns), h('div', { class: 'pt-right' }, mapT, view)), jump);
       }
 
       // ═════ 도구 막대(아래): 고른 날에 종류별로 하나씩 추가 — 설문지 만들 듯이
@@ -1240,7 +1339,7 @@
         const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
         const whoTag = mode === 'zones' && i != null ? h('span', { class: 'zone-tag' + (zone.some(sg => sg.assignee === me.id) ? ' me' : ''), text: zone.length ? '담당 ' + [...new Set(zone.map(sg => memberName(sg.assignee)))].join(', ') : '담당 없음' }) : null;
         // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
-        const pins = pref.map && pref.step !== 'skeleton' ? arr.map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
+        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
         const pinNo = new Map(pins.map((p, k) => [p.x.id, k + 1]));
         const list = h('ol', { class: 'items', 'data-day': key });
         let mapBox = null, show = null;
@@ -1314,7 +1413,7 @@
           places.length >= 2 && pref.step !== 'skeleton' ? { icon: '🧭', label: '하루 동선 길찾기', run: () => window.open(routeUrl(places.slice(0, 10)), '_blank', 'noopener') } : null,
           arr.length ? { icon: '📋', label: '이 날 일정 복사', run: () => U.copyQuiet([i == null ? '아이디어 보관함' : dayLabel(i), ...arr.map(x => '· ' + [x.start_time ? x.start_time.slice(0, 5) : '', x.title].filter(Boolean).join(' '))].join('\n')) } : null,
         ]);
-        return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
+        return h('section', { class: 'panel day-sec' + (arr.length >= 5 ? ' dense' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
           onpointerdown: () => { if (active !== key) setActive(key); }, onfocusin: () => { if (active !== key) setActive(key); } },
           head,
           isCollapsed ? null : h('div', { class: 'day-body' }, main, mapBox));
@@ -1739,15 +1838,7 @@
       }
       refresh = load;
       const votesOf = x => votes.filter(v => v.idea_id === x.id);
-      const linkLabel = u => {
-        const info = mapLinkInfo(u); if (info) return MAPS[info.kind].label;
-        let host = ''; try { host = new URL(u).hostname.replace(/^(www|m)\./, ''); } catch { return '링크'; }
-        const known = [[/blog\.naver/, '네이버 블로그'], [/tistory/, '티스토리'], [/brunch/, '브런치'], [/instagram/, '인스타그램'], [/youtu\.?be/, '유튜브'],
-          [/airbnb/, '에어비앤비'], [/yanolja/, '야놀자'], [/yeogi|goodchoice/, '여기어때'], [/booking\.com/, '부킹닷컴'], [/agoda/, '아고다'],
-          [/trip\.com/, '트립닷컴'], [/hotels\.com/, '호텔스닷컴'], [/tripadvisor/, '트립어드바이저'], [/myrealtrip/, '마이리얼트립'], [/naver/, '네이버']];
-        const k = known.find(([re]) => re.test(host));
-        return k ? k[1] : host;
-      };
+      const linkLabel = siteLabel;
       function render() {
         // 확정된 여행지
         const dest = (ev.destination || '').trim();
