@@ -214,8 +214,8 @@
     toastEl.textContent = t; toastEl.classList.add('on');
     clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2200);
   }
-  function copyQuiet(text, okMsg = '복사했어요') {
-    const fail = () => toast('복사하지 못했어요');
+  function copyQuiet(text, okMsg = '복사했어요', onFail) {
+    const fail = () => { if (onFail) onFail(); else toast('복사하지 못했어요'); };
     try { navigator.clipboard.writeText(text).then(() => toast(okMsg), fail); } catch { fail(); }
   }
   const KAKAO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#191919" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.78 1.86 5.22 4.66 6.6l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.07.09 1.62.09 5.52 0 10-3.48 10-7.8S17.52 3 12 3z"/></svg>';
@@ -249,6 +249,8 @@
 
   // ───────── nav ─────────
   async function signOut() { await withAuth(() => B.signOut()); me = null; store.del(window.EB.RETURN_KEY); renderNav(); go('#/'); }
+  // 다른 계정으로 다시 로그인하고, 로그인하면 hash 로 돌아옴 (초대 링크에서 계정을 잘못 골랐을 때)
+  async function switchAccount(hash) { await withAuth(() => B.signOut()); me = null; store.set(window.EB.RETURN_KEY, hash); renderNav(); go('#/login'); }
   function renderNav() {
     const nav = document.getElementById('nav');
     if (me) {
@@ -1505,7 +1507,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, memberChips,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, switchAccount, memberChips,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 

@@ -229,7 +229,14 @@
             h('span', { class: 'sub', style: 'margin:0', text: sum.label }),
             destOn && (ev.destination || '').trim() ? h('span', { class: 'badge dest-badge', text: '📍 ' + ev.destination.trim() }) : null)),
         ev.description && tab === 'home' && !focus ? h('p', { class: 'ev-desc', text: ev.description }) : null,
-        focus && !isOwner ? null : h('a', { class: 'btn small ghost ev-gear', href: `#/e/${code}/people`, title: '설정', 'aria-label': '여행 설정' }, h('span', { 'aria-hidden': 'true', text: '⚙' }), ' 설정'),
+        focus && !isOwner ? null : h('div', { class: 'ev-gear ev-tools' },
+          // 방장은 어느 탭에서든 오른쪽 위에서 방 링크를 바로 복사 (이미 들어온 사람도 이 링크로 다시 들어옴)
+          isOwner ? h('button', { class: 'btn small primary ev-link', type: 'button',
+            onclick: () => U.copyQuiet(shareUrl(code), '방 링크를 복사했어요. 단톡방에 올려 주세요', () => {
+              const d = document.querySelector('.ev-head details.invite'); if (d) d.open = true;
+              linkInput.focus(); linkInput.select(); U.toast('링크를 선택해 뒀어요. 복사해서 보내 주세요');
+            }) }, h('span', { 'aria-hidden': 'true', text: '🔗' }), ' 방 링크 복사') : null,
+          h('a', { class: 'btn small ghost', href: `#/e/${code}/people`, title: '설정', 'aria-label': '여행 설정' }, h('span', { 'aria-hidden': 'true', text: '⚙' }), ' 설정')),
         focus && !isOwner ? null : h('details', { class: 'invite', open: justCreated || null },
           h('summary', {}, '친구 초대하기'),
           h('div', { class: 'share' }, linkInput),
@@ -344,6 +351,14 @@
       const nameIn = h('input', { type: 'text', id: 'join-name', maxlength: '30', value: me.name });
       const err = h('p', { class: 'err-text', hidden: true });
       const btn = h('button', { class: 'btn primary big', type: 'submit' }, '참여하기');
+      const switchBtn = label => h('button', { class: 'btn', type: 'button', onclick: () => U.switchAccount(`#/e/${code}`) }, label);
+      const provName = ({ google: '구글', kakao: '카카오' })[me.provider] || '이메일';
+      // 지금 어떤 계정인지 보여 줌: 전에 다른 계정으로 들어왔다면 여기서 알아챌 수 있게
+      const acct = h('div', { class: 'join-acct' },
+        h('span', {}, '지금 ', h('b', { text: `${provName} 계정` }), me.email ? ` (${me.email})` : '', '으로 로그인돼 있어요.'),
+        h('span', { class: 'hint' }, '전에 이 여행에 다른 계정으로 들어온 적 있다면 ', h('button', { class: 'linkbtn', type: 'button', onclick: () => U.switchAccount(`#/e/${code}`) }, '그 계정으로 로그인'), '해 주세요. 같은 계정이면 바로 들어가져요.'));
+      const dupBox = h('div', { class: 'banner warn join-dup', hidden: true, role: 'alert' });
+      let dupOk = '';
       const s = D.tripSummary(p);
       const form = h('form', { class: 'panel', novalidate: true },
         h('div', { class: 'eyebrow', text: `${p.owner_name || '방장'}님이 초대했어요` }),
@@ -352,12 +367,23 @@
         h('p', { class: 'sub', text: `${p.member_count}명 참여 중` }),
         h('label', { class: 'f' }, '이 여행에서 쓸 내 이름', nameIn),
         h('p', { class: 'hint', text: '참여하면 이 이름과 내가 입력한 내용이 이 여행의 다른 멤버에게 보여요.' }),
-        err, btn);
+        acct, dupBox, err, btn);
+      nameIn.addEventListener('input', () => { dupBox.hidden = true; btn.textContent = '참여하기'; });
       form.addEventListener('submit', async e => {
         e.preventDefault(); err.hidden = true;
         const n = nameIn.value.trim();
         if (!n) { err.textContent = '이름을 입력해 주세요.'; err.hidden = false; return; }
         btn.disabled = true;
+        // 같은 이름이 이미 있으면: 다른 계정으로 또 들어온 건 아닌지 먼저 물어봄
+        if (dupOk !== n && await B.memberNameTaken(code, n)) {
+          dupOk = n; btn.disabled = false; btn.textContent = '다른 사람이에요, 참여할게요';
+          dupBox.replaceChildren(
+            h('b', { text: `이 여행에 이미 "${n}" 님이 있어요.` }),
+            h('p', { text: `혹시 전에 다른 계정으로 들어오셨나요? 그렇다면 그 계정으로 로그인해야 내가 표시한 날짜와 일정이 그대로 보여요. 지금 ${provName} 계정으로 참여하면 같은 이름의 멤버가 한 명 더 생겨요.` }),
+            h('div', { class: 'row' }, switchBtn('그 계정으로 다시 로그인')));
+          dupBox.hidden = false;
+          return;
+        }
         try { await B.joinEvent(code, n); U.route(); }
         catch (ex) {
           const m = String(ex.message || '');

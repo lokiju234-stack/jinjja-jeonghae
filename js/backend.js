@@ -166,6 +166,10 @@
       // ── 멤버·초대
       async previewEvent(code) { const rows = must(await sb.rpc('event_preview', { p_code: code })); return rows && rows[0] || null; },
       async joinEvent(code, name) { return must(await sb.rpc('join_event', { p_code: code, p_name: name })); },
+      // 같은 이름의 멤버가 이미 있는지 (다른 계정으로 또 들어오는 것 막기). 서버 업데이트(009) 전이면 false
+      async memberNameTaken(code, name) {
+        try { return !!must(await sb.rpc('member_name_taken', { p_code: code, p_name: name })); } catch { return false; }
+      },
       async listMembers(eventId) { return must(await sb.from('event_members').select('*').eq('event_id', eventId).order('joined_at')) || []; },
       async renameMember(eventId, name) {
         must(await sb.from('event_members').update({ display_name: name }).eq('event_id', eventId).eq('user_id', user.id));
@@ -352,6 +356,11 @@
         return delay({ id: e.id, title: e.title, owner_name: e.owner_name, date_mode: e.date_mode, start_date: e.start_date, end_date: e.end_date,
           confirmed_start: e.confirmed_start, confirmed_end: e.confirmed_end, trip_days: e.trip_days,
           member_count: db.members.filter(m => m.event_id === e.id).length, is_member: isMem(e.id) });
+      },
+      async memberNameTaken(code, name) {
+        need(); const e = db.events.find(x => x.code === code); if (!e) return delay(false);
+        const n = String(name || '').trim().toLowerCase();
+        return delay(db.members.some(m => m.event_id === e.id && String(m.display_name || '').trim().toLowerCase() === n));
       },
       async joinEvent(code, name) {
         const u = need(); const e = db.events.find(x => x.code === code); if (!e) throw new Error('not found');

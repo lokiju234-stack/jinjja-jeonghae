@@ -1141,3 +1141,11 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .cv-map-ic{font-size:34px}
 @media (max-width:560px){.cover{padding:16px}.cv-place{font-size:26px}.cv-big{font-size:34px}.cv-map{min-height:200px}}
 @media (prefers-reduced-motion:reduce){.cv-bar i{transition:none}}
+/* v44 방장 방 링크 버튼 · 참여 화면 계정 확인 */
+.ev-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.ev-head h1{padding-right:0}
+@media (max-width:859px){.ev-head:has(.ev-link)>div:first-child{padding-right:190px}}
+@media (max-width:430px){.ev-head:has(.ev-link)>div:first-child{padding-right:150px}}
+.join-acct{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);font-size:14px}
+.join-dup{display:grid;gap:8px}
+.join-dup p{margin:0}
