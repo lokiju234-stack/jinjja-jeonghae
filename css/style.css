@@ -1250,3 +1250,8 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
   .day-sec.many .item.open{box-shadow:0 8px 22px -14px rgb(0 0 0 / .5)}
 }
 @media not ((hover:hover) and (pointer:fine)) and (prefers-reduced-motion:reduce){.day-sec.many .item,.day-sec.many .item *,.day-sec.many .item::after{transition:none}}
+/* v52 넓은 화면: 지도 위쪽을 첫 일정과 같은 높이에 맞춤 — 지도 먼저, 장소 탭은 아래, 설명 칸은 왼쪽 일정과 겹쳐서 숨김 */
+@media (min-width:900px){
+  .day-sec.has-map .day-map .map-frame{order:-1}
+  .day-sec.has-map .day-map .map-card{display:none}
+}
