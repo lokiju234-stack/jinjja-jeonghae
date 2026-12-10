@@ -1168,6 +1168,10 @@
             DOCK_CATS.map(([k, n]) => h('button', {
               type: 'button', class: 'dock-btn', disabled: !allowed, title: allowed ? `${label}에 ${n} 추가` : why, onclick: () => openAdd(active, k)
             }, h('i', { class: 'dk cat-' + k }), n))),
+          allowed ? h('div', { class: 'dock-map' }, mapSwitch(newMap, v => {
+            setNewMap(v);
+            say(v ? '이제부터 올리는 일정은 지도에 보여요' : '이제부터 올리는 일정은 지도에 안 보여요');
+          }, on => on ? '지도 켬' : '지도 끔')) : null,
           canSkeleton ? h('div', { class: 'dock-more' },
             h('button', { type: 'button', class: 'dock-btn', disabled: active === 'idea', title: '이 날부터 지역 구간 추가', onclick: () => openSegForm(null, dayIdx) }, h('i', { class: 'dk dk-seg' }), '지역')) : null);
       }
@@ -1641,6 +1645,20 @@
       const EXAMPLES = { sight: '예: 성산일출봉 올라가기', food: '예: 흑돼지 저녁', move: '예: 김포공항 → 제주공항 비행기', stay: '예: 숙소 체크인', activity: '예: 우도 자전거 타기', shop: '예: 동문시장 기념품', etc: '예: 렌터카 반납' };
       // 일정을 올린 사람이 이 장소를 다른 사람들 지도에 보여 줄지 정함 (기본 꺼짐: 켠 일정만 지도에 뜸)
       function mapShared(x) { return x.show_map === true; }
+      // 새 일정의 지도 공개 기본값: 아래 "여기에 추가" 막대의 스위치로 정함 (기기마다 기억, 처음엔 꺼짐)
+      let newMap = false; try { newMap = localStorage.getItem('eb-new-map') === '1'; } catch {}
+      const setNewMap = v => { newMap = v; try { localStorage.setItem('eb-new-map', v ? '1' : '0'); } catch {} };
+      // 밀어서 켜고 끄는 스위치 (role=switch)
+      function mapSwitch(on, onChange, label) {
+        const b = h('button', { type: 'button', role: 'switch', class: 'map-sw' + (on ? ' on' : ''), 'aria-checked': String(on) },
+          h('span', { class: 'map-sw-track', 'aria-hidden': 'true' }, h('span', { class: 'map-sw-knob' })),
+          h('span', { class: 'map-sw-label' }, label(on)));
+        b.onclick = () => {
+          on = !on; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on));
+          b.querySelector('.map-sw-label').replaceChildren(label(on)); onChange(on);
+        };
+        return b;
+      }
       let mapColOk = true;
       async function withMapCol(fn, row) {
         if (!mapColOk) { const { show_map, ...rest } = row; return fn(rest); }
@@ -1667,7 +1685,9 @@
         const mm = h('input', { type: 'text', maxlength: '500', placeholder: '메모 (예약 번호, 추천 이유 등)', value: x ? x.memo : '' });
         const lk = h('input', { type: 'url', maxlength: '500', placeholder: '지도 공유 링크나 예약·참고 링크 (선택)', value: x ? x.link : '' });
         const propBox = isOwner && mode === 'together' && !x ? h('input', { type: 'checkbox' }) : null;
-        const mapBox = h('input', { type: 'checkbox', class: 'map-share-cb' }); mapBox.checked = x ? mapShared(x) : false; // 새 일정은 기본으로 지도에 안 보임
+        let mapOn = x ? mapShared(x) : newMap; // 새 일정은 아래 막대 스위치 값(처음엔 꺼짐)
+        const mapSw = mapSwitch(mapOn, v => { mapOn = v; if (!x) setNewMap(v); renderDock(); },
+          on => on ? '🗺 지도에 보여 줘요' : '🗺 지도에 안 보여 줘요');
         const err = h('p', { class: 'err-text', hidden: true });
         const save = h('button', { class: 'btn primary small', type: 'submit' }, x ? '저장' : (asProposal ? '후보로 올리기' : '추가'));
         const close = () => { openForms.delete(f); holder.replaceChildren(); holder.dispatchEvent(new Event('formclosed')); };
@@ -1682,7 +1702,7 @@
             h('label', { class: 'f' }, '비용(원)', cs),
             h('label', { class: 'f wide' }, '메모', mm),
             h('label', { class: 'f wide' }, '링크', lk),
-            h('label', { class: 'f wide map-share' }, h('span', { class: 'map-share-row' }, mapBox, h('b', { text: '🗺 다른 사람들 지도에 이 장소 보여 주기' })),
+            h('div', { class: 'f wide map-share' }, h('span', { class: 'map-share-row' }, h('b', { text: '다른 사람들에게 지도 보여 주기' }), mapSw),
               h('span', { class: 'hint', text: '켜면 일정표에서 "지도 보기"를 켠 사람에게 이 장소가 핀으로 떠요. 지도 앱 공유 링크를 붙여 넣으면 더 정확해요.' })),
             propBox ? h('label', { class: 'f wide check-line' }, propBox, '후보로 올려서 투표 받기') : null),
           err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소')));
@@ -1694,7 +1714,7 @@
           const link = lk.value.trim();
           if (link && !safeUrl(link)) { err.textContent = '링크는 http:// 또는 https:// 로 시작해야 해요.'; err.hidden = false; return; }
           const cost = Math.max(0, Math.min(100000000, parseInt(cs.value || '0', 10) || 0));
-          const row = { title, start_time: tm.value || null, category: cat.value, place: pl.value.trim(), cost, memo: mm.value.trim(), link, show_map: mapBox.checked };
+          const row = { title, start_time: tm.value || null, category: cat.value, place: pl.value.trim(), cost, memo: mm.value.trim(), link, show_map: mapOn };
           save.disabled = true;
           try {
             const timeChanged = x && (x.start_time || '').slice(0, 5) !== (row.start_time || '');
