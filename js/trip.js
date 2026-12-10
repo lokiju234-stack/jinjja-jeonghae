@@ -1381,7 +1381,8 @@
               if (matchMedia('(max-width: 899px)').matches) mapBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             }
           };
-          mapBox = h('aside', { class: 'day-map' }, tabs, h('div', { class: 'map-frame' }, frame), card);
+          // 핀이 하나면 위 탭과 아래 설명 칸은 왼쪽 일정과 같은 내용이라 숨김
+          mapBox = h('aside', { class: 'day-map' + (pins.length === 1 ? ' single' : '') }, tabs, h('div', { class: 'map-frame' }, frame), card);
         }
         list.append(...arr.map(x => itemRow(x, pinNo.get(x.id), show)));
         const emptyText = pref.step === 'vote' ? '아직 올라온 후보가 없어요.'

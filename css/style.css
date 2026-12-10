@@ -1219,3 +1219,19 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .dock-map .map-sw-label{font-size:12px;white-space:nowrap}
 @media (max-width:640px){.dock-map{border-left:0;padding:2px 0 0;width:100%;justify-content:center;order:3}}
 @media (prefers-reduced-motion:reduce){.map-sw-track,.map-sw-knob{transition:none}}
+/* v49 일정표 일정 ↔ 지도 비율 */
+@media (min-width:900px){
+  .day-sec.has-map .day-body{grid-template-columns:minmax(0,1fr) clamp(280px,32%,400px);gap:16px}
+}
+.map-frame{width:100%;aspect-ratio:auto;height:260px;max-height:none}
+@media (min-width:1400px){.map-frame{height:280px}}
+@media (max-width:899px){.map-frame{height:220px}}
+.day-map.single .map-tabs,.day-map.single .map-card{display:none}
+.map-card{padding:8px 10px;gap:4px}
+/* 넓은 화면: 버튼을 제목 줄 오른쪽에 붙여서 일정 한 칸이 쓸데없이 길어지지 않게 */
+.day-main{container-type:inline-size}
+@container (min-width:560px){
+  .item-main{grid-template-columns:auto auto minmax(0,1fr) auto}
+  .item.locked .item-main{grid-template-columns:0 0 minmax(0,1fr) auto}
+  .item-actions{grid-column:auto;align-self:start;justify-content:flex-end;max-width:320px}
+}
