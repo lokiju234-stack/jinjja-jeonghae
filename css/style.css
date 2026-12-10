@@ -1054,3 +1054,12 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .mode-ask .eyebrow{color:var(--ok)}
 .mode-ask .ask-title{font-size:19px}
 @media (max-width:560px){.ask-box.mode-ask{padding:16px}.mode-ask .plan-mode-pick{grid-template-columns:1fr}}
+/* v41 달력에서 기간 골라 확정 · 공용 토스트 */
+.g-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);z-index:1200;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--surface);font-size:14px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.g-toast.on{opacity:1;transform:translate(-50%,0)}
+.pick-range{display:grid;gap:10px;padding:12px;border:1.5px solid var(--ok);border-radius:12px;background:color-mix(in oklab,var(--ok) 6%,var(--surface))}
+.pick-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pick-when{font-size:17px;font-weight:700}
+.pick-when .len{font-weight:500;color:var(--muted);font-size:14px}
+.pick-ctl{justify-content:space-between;gap:8px;flex-wrap:wrap}
+.heat .day{cursor:pointer}

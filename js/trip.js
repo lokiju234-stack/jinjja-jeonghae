@@ -1091,12 +1091,20 @@
           addBox.replaceChildren(itemForm(null, i, addBox, cat)); if (addBtn) addBtn.hidden = true;
           addBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
         });
+        const head = h('div', { class: 'panel-head' },
+          h('div', { class: 'row', style: 'gap:8px' }, h('h3', { text: i == null ? '아이디어 보관함' : dayLabel(i) }), tags, whoTag),
+          h('div', { class: 'row', style: 'gap:6px' },
+            h('span', { class: 'hint day-cost', text: i == null ? '날짜를 정하지 않은 후보들' : (cost ? won(cost) : '') }), toggle));
+        // 일차 제목 줄 우클릭: 추가 · 접기 · 동선 · 복사
+        ctxMenu(head, () => [
+          addBtn && !addBtn.hidden ? { icon: '＋', label: addBtn.textContent.trim().replace(/^[+＋]\s*/, ''), run: () => { if (collapsed.has(key)) { collapsed.delete(key); render(); setTimeout(() => { const o = addOpeners.get(key); if (o) o(); }); } else addBtn.click(); } } : null,
+          { icon: isCollapsed ? '▾' : '▸', label: isCollapsed ? '펼치기' : '접기', run: () => toggle.click() },
+          places.length >= 2 && pref.step !== 'skeleton' ? { icon: '🧭', label: '하루 동선 길찾기', run: () => window.open(routeUrl(places.slice(0, 10)), '_blank', 'noopener') } : null,
+          arr.length ? { icon: '📋', label: '이 날 일정 복사', run: () => U.copyQuiet([i == null ? '아이디어 보관함' : dayLabel(i), ...arr.map(x => '· ' + [x.start_time ? x.start_time.slice(0, 5) : '', x.title].filter(Boolean).join(' '))].join('\n')) } : null,
+        ]);
         return h('section', { class: 'panel day-sec' + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
           onpointerdown: () => { if (active !== key) setActive(key); }, onfocusin: () => { if (active !== key) setActive(key); } },
-          h('div', { class: 'panel-head' },
-            h('div', { class: 'row', style: 'gap:8px' }, h('h3', { text: i == null ? '아이디어 보관함' : dayLabel(i) }), tags, whoTag),
-            h('div', { class: 'row', style: 'gap:6px' },
-              h('span', { class: 'hint day-cost', text: i == null ? '날짜를 정하지 않은 후보들' : (cost ? won(cost) : '') }), toggle)),
+          head,
           isCollapsed ? null : h('div', { class: 'day-body' }, main, mapBox));
       }
 
@@ -1209,13 +1217,20 @@
         return h('div', { class: 'thread', 'data-thread': String(x.id) },
           cs.length ? h('ul', { class: 'cmts' }, cs.map(c => {
             const mineC = c.created_by === me.id;
-            return h('li', { class: 'cmt' + (mineC ? ' mine' : '') },
+            const delC = async () => {
+              if (!await ask({ title: '댓글을 지울까요?' })) return;
+              try { await B.remove('plan_comments', c.id); comments = comments.filter(y => y.id !== c.id); notify(); render(); } catch { say('지우지 못했어요.'); }
+            };
+            const li = h('li', { class: 'cmt' + (mineC ? ' mine' : '') },
               h('div', { class: 'cmt-head' }, h('b', { text: memberName(c.created_by) }), h('span', { class: 'ago', text: ago(c.created_at) }),
-                (mineC || isOwner) ? h('button', { type: 'button', class: 'linkbtn', 'aria-label': '댓글 삭제', onclick: async () => {
-                  if (!await ask({ title: '댓글을 지울까요?' })) return;
-                  try { await B.remove('plan_comments', c.id); comments = comments.filter(y => y.id !== c.id); notify(); render(); } catch { say('지우지 못했어요.'); }
-                } }, '삭제') : null),
+                (mineC || isOwner) ? h('button', { type: 'button', class: 'linkbtn', 'aria-label': '댓글 삭제', onclick: delC }, '삭제') : null),
               h('p', { class: 'cmt-body' }, linkify(c.body)));
+            ctxMenu(li, () => [
+              { icon: '📋', label: '댓글 복사', run: () => U.copyQuiet(c.body) },
+              (mineC || isOwner) ? '-' : null,
+              (mineC || isOwner) ? { icon: '🗑', label: '댓글 삭제', danger: true, run: delC } : null,
+            ]);
+            return li;
           })) : h('p', { class: 'hint', text: '아직 댓글이 없어요.' }),
           f);
       }

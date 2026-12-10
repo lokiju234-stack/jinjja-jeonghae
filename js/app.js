@@ -150,18 +150,22 @@
     const first = m.querySelector('button:not([disabled])'); if (first) first.focus({ preventScroll: true });
     return true;
   }
-  function ctxMenu(target, build) {
+  // build(el) 는 메뉴 항목 배열을 돌려줌. el 은 누른 요소라서 목록 전체에 한 번만 걸어도 됨
+  // opts.touch === false 면 길게 누르기는 안 씀 (달력 칠하기처럼 누르는 동작과 겹치는 곳)
+  function ctxMenu(target, build, opts = {}) {
     target.addEventListener('contextmenu', e => {
       if (e.target.closest('input, textarea, select, [contenteditable], .ctx')) return; // 글 입력칸은 원래 메뉴
       if (Date.now() - ctxAt < 700 && ctxEl) { e.preventDefault(); return; } // 길게 누르기로 이미 열림
-      if (openCtx(e.clientX, e.clientY, build)) { e.preventDefault(); e.stopPropagation(); }
+      if (openCtx(e.clientX, e.clientY, () => build(e.target))) { e.preventDefault(); e.stopPropagation(); }
     });
+    if (opts.touch === false) return;
     // 아이폰처럼 길게 눌러도 contextmenu 가 안 오는 기기
     let timer = 0, sx = 0, sy = 0, fired = false;
     target.addEventListener('touchstart', e => {
       if (e.touches.length !== 1 || e.target.closest('input, textarea, select, .grip')) return;
       fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-      clearTimeout(timer); timer = setTimeout(() => { fired = openCtx(sx, sy, build); if (fired && navigator.vibrate) navigator.vibrate(8); }, 560);
+      const tg = e.target;
+      clearTimeout(timer); timer = setTimeout(() => { fired = openCtx(sx, sy, () => build(tg)); if (fired && navigator.vibrate) navigator.vibrate(8); }, 560);
     }, { passive: true });
     target.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.hypot(t.clientX - sx, t.clientY - sy) > 10) clearTimeout(timer); }, { passive: true });
     target.addEventListener('touchend', e => { clearTimeout(timer); if (fired) { e.preventDefault(); fired = false; } });
@@ -202,6 +206,17 @@
     const done = () => { btn.textContent = '복사됨 ✓'; setTimeout(() => { btn.textContent = label; }, 1600); };
     const fallback = () => { if (fallbackEl) { fallbackEl.hidden = false; fallbackEl.value = text; fallbackEl.select(); } };
     try { navigator.clipboard.writeText(text).then(done, fallback); } catch { fallback(); }
+  }
+  // 버튼 없이 짧게 알려 주는 말풍선 (우클릭 메뉴에서 복사했을 때 등)
+  let toastEl = null, toastT = 0;
+  function toast(t) {
+    if (!toastEl) { toastEl = h('div', { class: 'g-toast', role: 'status', 'aria-live': 'polite' }); document.body.append(toastEl); }
+    toastEl.textContent = t; toastEl.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2200);
+  }
+  function copyQuiet(text, okMsg = '복사했어요') {
+    const fail = () => toast('복사하지 못했어요');
+    try { navigator.clipboard.writeText(text).then(() => toast(okMsg), fail); } catch { fail(); }
   }
   const KAKAO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#191919" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.78 1.86 5.22 4.66 6.6l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.07.09 1.62.09 5.52 0 10-3.48 10-7.8S17.52 3 12 3z"/></svg>';
   const GOOGLE_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
@@ -795,6 +810,8 @@
     const copyFallback = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 결과' });
     const heatCal = h('div', { class: 'heat', style: 'display:grid;gap:16px' });
     const dayDetail = h('div', { class: 'detail', hidden: true });
+    const heatHint = h('span', { class: 'eyebrow' });
+    const copyRow = h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn);
     const mxBox = h('div');
 
     // 맨 위 요약 줄: 응답 현황 · 지금 1순위 · 방장 도구 (날짜 탭을 열자마자 핵심이 보이게)
@@ -855,10 +872,10 @@
           h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '일정 길이' }), lenSeg),
           h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '출발 요일' }), dowSel),
           h('p', { class: 'hint' }, '맨 아래 "한눈에 보기"에서 ', h('b', { text: '필수' }), '로 체크한 사람이 못 오는 날짜는 추천에서 뒤로 밀려요.'))),
-      h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn),
+      copyRow,
       copyFallback,
       h('div', { style: 'display:grid;gap:10px' },
-        h('span', { class: 'eyebrow', text: '날짜별 가능 인원 · 누르면 누가 되는지 보여요' }),
+        heatHint,
         heatCal,
         h('div', { class: 'legend' },
           h('span', {}, h('i', { class: 'grad' }), '가능 인원 비율'),
@@ -939,11 +956,7 @@
       barBest.append(...[h('div', { class: 'eyebrow', text: '지금 1순위' }),
         h('div', { class: 'dbar-when' }, rLabel(top) + (top.L > 1 ? ` · ${lenLabel(S.nights)}` : ''),
           all ? h('span', { class: 'pill all', text: '전원 가능' }) : h('span', { class: 'pill part', text: `${top.ok.length}/${ids.length}명 가능` })),
-        isOwner() ? h('button', { class: 'btn small primary', type: 'button', onclick: async e => {
-          e.target.disabled = true;
-          try { S.ev = await B.updateEvent(S.ev.id, { confirmed_start: top.s, confirmed_end: top.e }); B.notify(code); host.onChanged && host.onChanged(S.ev, 'plan'); }
-          catch (ex) { e.target.disabled = false; e.target.textContent = '확정하지 못했어요'; }
-        } }, '이 날짜로 확정') : null].filter(Boolean));
+        isOwner() ? h('button', { class: 'btn small primary', type: 'button', onclick: e => confirmRange(top.s, top.e, e.currentTarget) }, '이 날짜로 확정') : null].filter(Boolean));
     }
 
     // ── saving
@@ -1109,6 +1122,7 @@
     // painting: mouse drag paints, touch taps
     let painting = false, paintValue = null;
     editCal.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return; // 우클릭은 메뉴
       const b = e.target.closest('.day[data-d]'); if (!b || readOnly()) return;
       const d = b.dataset.d;
       paintValue = S.draft.days[d] === S.brush ? null : S.brush;
@@ -1131,6 +1145,44 @@
       const d = b.dataset.d;
       paint(d, S.draft.days[d] === S.brush ? null : S.brush); renderEditor(); touch();
       const again = editCal.querySelector(`[data-d="${d}"]`); if (again) again.focus();
+    });
+    // 우클릭: 그 날을 원하는 상태로 바로 (칠하기 붓을 안 바꿔도 됨). 길게 누르기는 칠하기와 겹쳐서 안 씀
+    ctxMenu(editCal, t => {
+      const b = t.closest && t.closest('.day[data-d]'); if (!b) return [];
+      const d = b.dataset.d, cur = statusOf(S.draft, d), ro = readOnly();
+      const set = st => { paint(d, st === S.draft.rest ? null : st); renderEditor(); touch(); };
+      const wk = D.dow(d) === 0 || D.dow(d) === 6;
+      return [
+        ...['ok', 'maybe', 'no'].map(k => ({ icon: { ok: '○', maybe: '△', no: '✕' }[k], label: `${D.short(d)} ${LABEL[k]}` + (cur === k ? ' (지금)' : ''), disabled: ro || cur === k, run: () => set(k) })),
+        '-',
+        { icon: '↺', label: '이 날 표시 지우기', disabled: ro || !S.draft.days[d], run: () => set(S.draft.rest) },
+        { icon: '🗓', label: `이 주 ${wk ? '주말' : '평일'} 모두 ${LABEL[cur]}`, disabled: ro, run: () => {
+          const base = D.parse(d), w = base.getDay();
+          for (let k = 0; k < 7; k++) {
+            const x = new Date(base); x.setDate(base.getDate() - w + k);
+            const dd = `${x.getFullYear()}-${D.pad(x.getMonth() + 1)}-${D.pad(x.getDate())}`;
+            const xw = k === 0 || k === 6;
+            if (dateSet.has(dd) && xw === wk) paint(dd, cur === S.draft.rest ? null : cur);
+          }
+          renderEditor(); touch();
+        } },
+      ];
+    }, { touch: false });
+    // 결과 달력 우클릭/길게 누르기
+    ctxMenu(heatCal, t => {
+      const b = t.closest && t.closest('.day[data-d]'); if (!b) return [];
+      const d = b.dataset.d, i = S.dates.indexOf(d); if (i < 0) return [];
+      tip.hide();
+      const L = Math.min((S.highlight && S.highlight.L) || S.nights + 1, S.dates.length - i);
+      const r = evalRange(i, L, respondents());
+      const isConf = S.ev.confirmed_start === r.s && S.ev.confirmed_end === r.e;
+      return [
+        { icon: '📅', label: `${D.short(d)}부터 ${lenLabel(L - 1)} 보기`, run: () => pickDay(d, L, true) },
+        L > 1 ? { icon: '•', label: `${D.short(d)} 하루만 보기`, run: () => pickDay(d, 1, true) } : null,
+        isOwner() ? '-' : null,
+        isOwner() ? { icon: '✓', label: isConf ? '이미 확정된 기간이에요' : `${rText(r)}로 확정`, disabled: isConf, run: () => confirmRange(r.s, r.e) } : null,
+        isOwner() && L > 1 ? { icon: '✓', label: `${D.short(d)} 하루로 확정`, run: () => confirmRange(d, d) } : null,
+      ];
     });
     modeNo.onclick = () => setMode('ok');
     modeOk.onclick = () => setMode('no');
@@ -1162,30 +1214,84 @@
       for (const id of ids) r[statusOf(S.entries[id], d)].push(id);
       return r;
     }
+    // i번째 날부터 L일 동안 각자 가장 안 좋은 상태로 묶음
+    function evalRange(i, L, ids) {
+      const r = { i, s: S.dates[i], e: S.dates[i + L - 1], L, ok: [], maybe: [], no: [], blocked: false };
+      for (const id of ids) {
+        let worst = 'ok';
+        for (let k = i; k < i + L; k++) { const st = statusOf(S.entries[id], S.dates[k]); if (RANK[st] > RANK[worst]) worst = st; }
+        r[worst].push(id);
+        if (worst === 'no' && S.required.has(id)) r.blocked = true;
+      }
+      return r;
+    }
     function rank(ids) {
       const L = S.nights + 1, out = [];
       for (let i = 0; i + L <= S.dates.length; i++) {
-        const s = S.dates[i];
-        if (!S.startDows.has(D.dow(s))) continue;
-        const r = { i, s, e: S.dates[i + L - 1], L, ok: [], maybe: [], no: [], blocked: false };
-        for (const id of ids) {
-          let worst = 'ok';
-          for (let k = i; k < i + L; k++) { const st = statusOf(S.entries[id], S.dates[k]); if (RANK[st] > RANK[worst]) worst = st; }
-          r[worst].push(id);
-          if (worst === 'no' && S.required.has(id)) r.blocked = true;
-        }
-        out.push(r);
+        if (!S.startDows.has(D.dow(S.dates[i]))) continue;
+        out.push(evalRange(i, L, ids));
       }
       out.sort((a, b) => (a.blocked - b.blocked) || (a.no.length - b.no.length) || (a.maybe.length - b.maybe.length) || (a.i - b.i));
       return out;
     }
     const names = ids => ids.map(displayName).join(', ');
     const rLabel = r => r.L === 1 ? D.short(r.s) : `${D.short(r.s)} ~ ${D.short(r.e)}`;
+    const rText = r => rLabel(r) + (r.L > 1 ? ` · ${lenLabel(r.L - 1)}` : '');
+    async function confirmRange(s, e, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        S.ev = await B.updateEvent(S.ev.id, { confirmed_start: s, confirmed_end: e });
+        B.notify(code); host.onChanged && host.onChanged(S.ev, 'plan');
+      } catch (ex) {
+        if (btn) { btn.disabled = false; btn.textContent = '확정하지 못했어요'; } else toast('확정하지 못했어요');
+      }
+    }
+    // 달력에서 날짜를 누르면 그날부터 기간을 고름. 같은 날을 다시 누르면 해제
+    function pickDay(d, L, keep) {
+      const i = S.dates.indexOf(d); if (i < 0) return;
+      if (!keep && L == null && S.selected === d) { S.selected = null; S.highlight = null; }
+      else {
+        const want = L || (S.highlight && S.highlight.L) || S.nights + 1;
+        S.selected = d; S.highlight = { i, L: Math.max(1, Math.min(want, S.dates.length - i)) };
+      }
+      renderResults();
+    }
+    function rangeBox(ids) {
+      const hl = S.highlight, r = evalRange(hl.i, hl.L, ids);
+      const maxL = S.dates.length - hl.i;
+      const isConf = S.ev.confirmed_start === r.s && S.ev.confirmed_end === r.e;
+      const setL = L => { S.highlight = { i: hl.i, L }; renderResults(); };
+      const total = ids.length;
+      const pill = !total ? null : !r.no.length && !r.maybe.length ? h('span', { class: 'pill all', text: '전원 가능' })
+        : h('span', { class: 'pill ' + (r.blocked ? 'bad' : 'part') }, `${r.ok.length}/${total}명 가능`, r.maybe.length ? h('small', { text: ` · 애매 ${r.maybe.length}` }) : null);
+      const chips = total ? ['ok', 'maybe', 'no'].filter(k => r[k].length).map(k =>
+        h('div', { class: 'who' }, h('span', { class: 'eyebrow', style: 'align-self:center;min-width:34px', text: LABEL[k] }),
+          r[k].map(id => h('span', { class: 'chip ' + k, title: S.entries[id].note || '', text: displayName(id) + (S.entries[id].note ? ' (메모)' : '') }))))
+        : [h('p', { class: 'hint', text: '아직 표시한 사람이 없어서 누가 되는지는 몰라요.' })];
+      const action = isOwner()
+        ? h('button', { type: 'button', class: 'btn small ' + (isConf ? '' : 'primary'), disabled: isConf,
+            onclick: e => confirmRange(r.s, r.e, e.currentTarget) }, isConf ? '확정된 날짜' : '이 기간으로 확정')
+        : isConf ? h('span', { class: 'badge host', text: '확정' }) : h('span', { class: 'hint', text: '확정은 방장이 할 수 있어요' });
+      return h('div', { class: 'pick-range' },
+        h('div', { class: 'pick-top' },
+          h('div', { style: 'display:grid;gap:2px' }, h('span', { class: 'eyebrow', text: '고른 기간' }),
+            h('div', { class: 'pick-when' }, rLabel(r), h('span', { class: 'len', text: ' · ' + lenLabel(hl.L - 1) }))),
+          pill),
+        h('div', { class: 'row pick-ctl' },
+          h('span', { class: 'row', style: 'gap:6px' },
+            h('button', { type: 'button', class: 'btn small ghost', disabled: hl.L <= 1, 'aria-label': '하루 줄이기', onclick: () => setL(hl.L - 1) }, '− 하루'),
+            h('button', { type: 'button', class: 'btn small ghost', disabled: hl.L >= maxL, 'aria-label': '하루 늘리기', onclick: () => setL(hl.L + 1) }, '+ 하루'),
+            h('button', { type: 'button', class: 'btn small ghost', onclick: () => { S.selected = null; S.highlight = null; renderResults(); } }, '선택 해제')),
+          action),
+        ...chips);
+    }
 
     function renderResults() {
       const ids = respondents();
       respCount.textContent = `응답 ${ids.length}명`;
-      resExtra.hidden = !ids.length; mxPanel.hidden = !ids.length;
+      resExtra.hidden = !ids.length && !isOwner(); mxPanel.hidden = !ids.length;
+      copyRow.hidden = !ids.length;
+      heatHint.textContent = isOwner() ? '날짜별 가능 인원 · 날짜를 누르면 그날부터 기간을 골라 바로 확정할 수 있어요' : '날짜별 가능 인원 · 날짜를 누르면 그 기간에 누가 되는지 보여요';
       const dowTxt = S.startDows.size === 7 ? '아무 요일 출발' : [5, 6, 0, 1, 2, 3, 4].filter(i => S.startDows.has(i)).map(i => D.DOW[i]).join('·') + ' 출발';
       condSum.textContent = `· ${lenLabel(S.nights)} · ${dowTxt}`;
       renderBar(ids, ids.length ? rank(ids)[0] : null);
@@ -1225,14 +1331,13 @@
             h('div', {}, h('div', { class: 'when' }, rLabel(r), r.L > 1 ? h('span', { class: 'len' }, h('i', { text: ' · ' }), lenLabel(S.nights)) : null), why), pill),
             isOwner() ? h('button', {
               type: 'button', class: 'btn small ' + (isConf ? '' : 'primary'), disabled: isConf,
-              onclick: async e => {
-                e.target.disabled = true;
-                try {
-                  S.ev = await B.updateEvent(S.ev.id, { confirmed_start: r.s, confirmed_end: r.e });
-                  B.notify(code); host.onChanged && host.onChanged(S.ev, 'plan');
-                } catch (ex) { e.target.disabled = false; e.target.textContent = '확정하지 못했어요'; }
-              }
+              onclick: e => confirmRange(r.s, r.e, e.currentTarget)
             }, isConf ? '확정된 날짜' : '이 날짜로 확정') : (isConf ? h('span', { class: 'badge host', text: '확정' }) : null)));
+          ctxMenu(ul.lastChild, () => [
+            isOwner() ? { icon: '✓', label: isConf ? '이미 확정된 날짜예요' : '이 날짜로 확정', disabled: isConf, run: () => confirmRange(r.s, r.e) } : null,
+            { icon: '📅', label: '달력에서 보기', run: () => { S.highlight = { i: r.i, L: r.L }; S.selected = r.s; renderResults(); heatCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } },
+            { icon: '📋', label: '이 후보 복사', run: () => copyQuiet(`[${S.ev.title}] ${rText(r)} — ` + ((!r.no.length && !r.maybe.length) ? '전원 가능' : `가능 ${r.ok.length}/${total}명`)) },
+          ]);
         });
         recBox.append(ul);
       }
@@ -1246,9 +1351,9 @@
         const full = ids.length > 0 && r.ok.length === ids.length;
         const title = `${D.long(d)} (${D.DOW[D.dow(d)]})${D.HOLIDAYS[d] ? ' · ' + D.HOLIDAYS[d] : ''}`;
         const cell = h('button', {
-          type: 'button', class: `day${dowCls(d)}${hiSet.has(d) ? ' inrange' : ''}${S.selected === d ? ' sel' : ''}${full ? ' full' : ''}`,
+          type: 'button', class: `day${dowCls(d)}${hiSet.has(d) ? ' inrange' : ''}${S.selected === d ? ' sel' : ''}${full ? ' full' : ''}`, 'data-d': d,
           'aria-label': `${D.long(d)}: 가능 ${r.ok.length}명, 애매 ${r.maybe.length}명, 불가 ${r.no.length}명`,
-          onclick: () => { tip.hide(); S.selected = S.selected === d ? null : d; renderResults(); }
+          onclick: () => { tip.hide(); pickDay(d); }
         }, h('span', { class: 'num', text: day }),
           D.HOLIDAYS[d] ? h('span', { class: 'holn', text: D.HOLIDAYS[d] }) : null,
           ids.length ? h('span', { class: 'cnt' }, h('b', { text: r.ok.length }), h('small', { text: `/${ids.length}` })) : null,
@@ -1263,15 +1368,9 @@
         return cell;
       });
 
-      if (S.selected && ids.length && dateSet.has(S.selected)) {
-        const r = computeDay(S.selected, ids);
+      if (S.selected && S.highlight && dateSet.has(S.selected) && S.dates[S.highlight.i] === S.selected && (ids.length || isOwner())) {
         dayDetail.hidden = false;
-        dayDetail.replaceChildren(h('h3', { text: `${D.long(S.selected)} (${D.DOW[D.dow(S.selected)]})${D.HOLIDAYS[S.selected] ? ' · ' + D.HOLIDAYS[S.selected] : ''}` }));
-        for (const k of ['ok', 'maybe', 'no']) {
-          if (!r[k].length) continue;
-          dayDetail.append(h('div', { class: 'who' }, h('span', { class: 'eyebrow', style: 'align-self:center;min-width:34px', text: LABEL[k] }),
-            r[k].map(id => h('span', { class: 'chip ' + k, title: S.entries[id].note || '', text: displayName(id) + (S.entries[id].note ? ' (메모)' : '') }))));
-        }
+        dayDetail.replaceChildren(rangeBox(ids));
       } else dayDetail.hidden = true;
 
       renderMatrix(ids);
@@ -1298,6 +1397,12 @@
         const tr = h('tr', {}, h('td', { class: 'namecell' },
           h('label', { for: 'req-' + id }, cb, h('span', { text: displayName(id) + (isMine(id) ? ' (나)' : '') + (e.user_id == null ? ' *' : '') })),
           e.note ? h('span', { class: 'note', title: e.note, text: e.note }) : null));
+        ctxMenu(tr, () => [
+          { icon: S.required.has(id) ? '☐' : '☑', label: S.required.has(id) ? '필수 인원에서 빼기' : '필수 인원으로 체크', run: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } },
+          isOwner() && e.user_id == null && !readOnly() ? { icon: '✎', label: `${displayName(id)} 일정 대신 고치기`, run: () => { switchTo(id); editCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } : null,
+          isMine(id) && !readOnly() ? { icon: '✎', label: '내 일정 고치기', run: () => { if (S.editingKey !== 'me') switchTo('me'); editCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } : null,
+          e.note ? { icon: '📋', label: '메모 복사', run: () => copyQuiet(e.note) } : null,
+        ]);
         for (const d of S.dates) {
           const st = statusOf(e, d);
           tr.append(h('td', { class: `c ${st}${D.dow(d) === 0 ? ' wk' : ''}`, title: `${displayName(id)} · ${D.short(d)} ${LABEL[st]}`, text: GLYPH[st] }));
@@ -1400,7 +1505,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, memberChips,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, memberChips,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 
