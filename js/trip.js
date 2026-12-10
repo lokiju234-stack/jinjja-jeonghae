@@ -997,32 +997,52 @@
       const openThreads = new Set();
       const openRows = new Set(); // 휴대폰에서 탭해서 펼친 일정
       const touchUI = matchMedia('not ((hover: hover) and (pointer: fine))');
-      // 마우스로 접힌 일정 위에 올리면: 펼친 높이를 미리 재서, 위아래로 반씩 늘어나게 (아래 일정을 밀지 않음)
+      // 마우스로 접힌 일정 위에 올리면: 펼친 높이를 미리 재서 가운데에서 위아래로 늘리고,
+      // 위쪽 일정은 위로, 아래쪽 일정은 아래로 비켜서 가려지지 않게 함.
+      // 목록 위·아래 여백을 넘는 만큼은 목록 아래쪽을 늘려서 (아래 내용이 부드럽게 내려감) 제목·버튼을 덮지 않음
       function hoverGrow(row) {
         let leaveT = 0;
+        const list = () => row.parentNode;
         const reset = () => { row.classList.remove('hov'); row.style.height = row.style.marginTop = row.style.marginBottom = ''; };
+        // 늘어나는 높이 G = 위로 up + 아래로 down + (여백이 모자란 만큼) extra.
+        // 위 일정은 up 만큼 위로, 아래 일정은 down 만큼 아래로 비켜 서고, extra 는 실제 레이아웃이 늘어나 아래 내용이 부드럽게 내려감
+        const grow = () => {
+          const l = list(), G = +row.dataset.h1 - +row.dataset.h0;
+          const lb = l.getBoundingClientRect();
+          const prev = l.previousElementSibling, next = l.nextElementSibling;
+          const body = l.closest('.day-body'), head = prev || (body && body.previousElementSibling);
+          const roomUp = Math.max(0, lb.top - (head ? head.getBoundingClientRect().bottom : lb.top) - 4);
+          const roomDown = Math.max(0, (next ? next.getBoundingClientRect().top : lb.bottom) - lb.bottom - 4);
+          const up = Math.min(G / 2, roomUp), down = Math.min(G - up, roomDown);
+          row.style.height = row.dataset.h1 + 'px';
+          row.style.marginTop = -up + 'px'; row.style.marginBottom = -down + 'px';
+          const all = [...l.children], me = all.indexOf(row);
+          all.forEach((el, k) => { if (el !== row && el.classList.contains('item')) el.style.transform = `translateY(${k < me ? -up : down}px)`; });
+        };
         row.addEventListener('mouseenter', () => {
           if (touchUI.matches || !row.closest('.day-sec.dense') || row.querySelector('.item-form') || row.classList.contains('thread-open')) return;
           clearTimeout(leaveT);
-          if (row.classList.contains('hov')) { // 접히는 중에 다시 올라옴
-            const h1 = +row.dataset.h1 || row.offsetHeight, h0 = +row.dataset.h0 || row.offsetHeight;
-            row.style.height = h1 + 'px'; row.style.marginTop = row.style.marginBottom = -(h1 - h0) / 2 + 'px'; return;
+          if (!row.classList.contains('hov')) {
+            const h0 = row.offsetHeight;
+            const c = row.cloneNode(true); c.classList.add('hov', 'measure');
+            c.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;width:${row.offsetWidth}px;height:auto;transform:none`;
+            list().append(c); const h1 = c.offsetHeight; c.remove();
+            row.dataset.h0 = h0; row.dataset.h1 = h1;
+            row.style.height = h0 + 'px'; row.classList.add('hov');
+            void row.offsetHeight; // 시작 높이를 확정한 뒤 늘림
           }
-          const h0 = row.offsetHeight;
-          const c = row.cloneNode(true); c.classList.add('hov', 'measure');
-          c.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;width:${row.offsetWidth}px;height:auto;transform:none`;
-          row.parentNode.append(c); const h1 = c.offsetHeight; c.remove();
-          row.dataset.h0 = h0; row.dataset.h1 = h1;
-          row.style.height = h0 + 'px'; row.classList.add('hov');
-          void row.offsetHeight; // 시작 높이를 확정한 뒤 늘림
-          row.style.height = h1 + 'px'; row.style.marginTop = row.style.marginBottom = -(h1 - h0) / 2 + 'px';
+          grow();
         });
+        const shrink = () => {
+          const l = list(); if (!l) return;
+          row.style.height = (+row.dataset.h0 || 0) + 'px'; row.style.marginTop = row.style.marginBottom = '0px';
+          [...l.children].forEach(el => { if (el !== row && el.classList.contains('item') && !l.querySelector(':scope > .item.hov:hover')) el.style.transform = ''; });
+        };
         row.addEventListener('mouseleave', () => {
           if (!row.classList.contains('hov')) return;
-          row.style.height = (+row.dataset.h0 || 0) + 'px'; row.style.marginTop = row.style.marginBottom = '0px';
-          leaveT = setTimeout(reset, 430);
+          shrink(); leaveT = setTimeout(reset, 430);
         });
-        row.addEventListener('click', e => { if (e.target.closest('button, select, a')) { clearTimeout(leaveT); reset(); } }, true);
+        row.addEventListener('click', e => { if (e.target.closest('button, select, a')) { clearTimeout(leaveT); shrink(); reset(); } }, true);
       }
       const collapsed = new Set();
       let segFormOpen = false, drag = null, skOpen = false;

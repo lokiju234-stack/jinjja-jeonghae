@@ -1198,6 +1198,8 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
   .day-sec.dense .item:focus-within :is(.item-place,.item-meta,.item-actions,.item-photos){display:flex;animation:hovIn .38s var(--ez) both}
   .day-sec.dense .item.thread-open .item-actions{display:flex}
   .day-sec.dense .item.measure,.day-sec.dense .item.measure *{transition:none!important;animation:none!important}
+  .day-sec.dense .items{margin-block:12px 10px} /* 커질 때 위아래 일정이 비켜 설 자리 */
+  .day-sec.dense .items>.item:not(.hov){transition:transform .42s var(--ez),height .42s var(--ez),margin .42s var(--ez),padding .42s var(--ez),box-shadow .42s var(--ez)}
 }
 @keyframes hovIn{from{opacity:0}to{opacity:1}}
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){.day-sec.dense .item{transition:none}.day-sec.dense .item.hov{transform:none}.day-sec.dense .item.hov :is(.item-place,.item-meta,.item-actions,.item-photos){animation:none}}
