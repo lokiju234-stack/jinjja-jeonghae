@@ -1339,6 +1339,7 @@
 
       // ═════ 일차 한 칸 (일정 목록 + 지도)
       const mapSel = new Map(); // 일차마다 지금 지도에 띄운 일정
+      const mapView = new Map(); // 일차마다 고른 보기 ('map' | 'photo')
       function daySection(i, arr, here) {
         const key = i == null ? 'idea' : String(i);
         const isCollapsed = collapsed.has(key);
@@ -1359,7 +1360,7 @@
         let mapBox = null, show = null;
         if (pins.length && !isCollapsed) {
           const frame = h('iframe', { class: 'map-iframe', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true });
-          // 사진이 있는 일정은 지도 ↔ 사진을 번갈아 보여 줌 (누르면 자동 전환 멈춤)
+          // 사진이 있는 일정은 '지도/사진' 버튼으로만 바꿔 봄 (자동으로 넘어가지 않음)
           const img = h('img', { class: 'mf-img', alt: '' });
           const pPrev = h('button', { type: 'button', class: 'cv-nav prev', 'aria-label': '이전 사진' }, '‹');
           const pNext = h('button', { type: 'button', class: 'cv-nav next', 'aria-label': '다음 사진' }, '›');
@@ -1368,7 +1369,7 @@
           const segMap = h('button', { type: 'button' }, '🗺 지도'), segPh = h('button', { type: 'button' }, '📷 사진');
           const seg = h('div', { class: 'mf-seg', role: 'group', 'aria-label': '지도/사진' }, segMap, segPh);
           const media = h('div', { class: 'map-frame', 'data-view': 'map' }, frame, photoPane, seg);
-          let cur = null, phIdx = 0, auto = true, timer = null;
+          let cur = null, phIdx = 0, want = mapView.get(key) || 'map'; // 사용자가 고른 보기는 다시 그려도 유지
           const setView = v => {
             media.dataset.view = v;
             segMap.setAttribute('aria-pressed', String(v === 'map')); segPh.setAttribute('aria-pressed', String(v === 'photo'));
@@ -1380,19 +1381,11 @@
             pCount.textContent = ph.length > 1 ? `${phIdx + 1} / ${ph.length}` : '';
             pPrev.hidden = pNext.hidden = ph.length < 2;
           };
-          const stopAuto = () => { auto = false; clearInterval(timer); };
-          const tick = () => {
-            if (!media.isConnected) { clearInterval(timer); return; }
-            if (!cur || !cur.ph.length || !cur.t) return;
-            if (media.dataset.view === 'map') { setView('photo'); drawPhoto(); }
-            else if (phIdx < cur.ph.length - 1) { phIdx++; drawPhoto(); }
-            else { phIdx = 0; setView('map'); }
-          };
-          segMap.onclick = () => { stopAuto(); setView('map'); };
-          segPh.onclick = () => { stopAuto(); setView('photo'); drawPhoto(); };
-          pPrev.onclick = () => { stopAuto(); phIdx--; drawPhoto(); };
-          pNext.onclick = () => { stopAuto(); phIdx++; drawPhoto(); };
-          media.addEventListener('focusin', e => { if (e.target !== frame) stopAuto(); });
+          const pick = v => { want = v; mapView.set(key, v); setView(v); if (v === 'photo') drawPhoto(); };
+          segMap.onclick = () => pick('map');
+          segPh.onclick = () => pick('photo');
+          pPrev.onclick = () => { phIdx--; drawPhoto(); };
+          pNext.onclick = () => { phIdx++; drawPhoto(); };
           const tabs = h('div', { class: 'map-tabs', role: 'tablist', 'aria-label': (i == null ? '보관함' : dayLabel(i)) + ' 장소' },
             pins.map((p, k) => h('button', { type: 'button', role: 'tab', class: 'map-tab', 'data-id': String(p.x.id), title: p.t.q, onclick: () => show(p.x.id, true) },
               h('b', { class: 'pin-no cat-' + p.x.category, text: String(k + 1) }), h('span', { text: p.x.title }), p.ph.length ? h('small', { class: 'tab-ph', 'aria-label': `사진 ${p.ph.length}장`, text: '📷' }) : null)));
@@ -1408,9 +1401,9 @@
             }
             if (cur !== p) { cur = p; phIdx = 0; }
             media.classList.toggle('has-photo', p.ph.length > 0); media.classList.toggle('no-map', !p.t);
-            setView(!p.t || (user && p.ph.length) ? 'photo' : 'map'); // 일정을 눌렀고 사진이 있으면 사진부터
+            // 장소가 없으면 사진, 사진이 없으면 지도, 둘 다 있으면 사용자가 고른 보기 그대로
+            setView(!p.t ? 'photo' : (want === 'photo' && p.ph.length ? 'photo' : 'map'));
             if (p.ph.length) drawPhoto();
-            clearInterval(timer); if (auto && p.t && p.ph.length) timer = setInterval(tick, 6000);
             tabs.querySelectorAll('.map-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.id === String(x.id))));
             list.querySelectorAll(':scope > .item').forEach(li => li.classList.toggle('on-map', li.dataset.id === String(x.id)));
             card.replaceChildren(...[
@@ -1804,7 +1797,7 @@
             h('label', { class: 'f' }, '비용(원)', cs),
             h('label', { class: 'f wide' }, '메모', mm),
             h('label', { class: 'f wide' }, '링크', lk),
-            h('div', { class: 'f wide if-photo-box' }, h('span', { class: 'if-photo-head' }, '사진', h('small', { text: ` (최대 ${MAXP}장 · 일정표 지도 칸에 지도와 번갈아 보여요)` })), phList, phMsg, phInput),
+            h('div', { class: 'f wide if-photo-box' }, h('span', { class: 'if-photo-head' }, '사진', h('small', { text: ` (최대 ${MAXP}장 · 일정표 지도 칸에서 '사진' 버튼으로 볼 수 있어요)` })), phList, phMsg, phInput),
             h('div', { class: 'f wide map-share' }, h('span', { class: 'map-share-row' }, h('b', { text: '다른 사람들에게 지도 보여 주기' }), mapSw),
               h('span', { class: 'hint', text: '켜면 일정표에서 "지도 보기"를 켠 사람에게 이 장소가 핀으로 떠요. 지도 앱 공유 링크를 붙여 넣으면 더 정확해요.' })),
             propBox ? h('label', { class: 'f wide check-line' }, propBox, '후보로 올려서 투표 받기') : null),
