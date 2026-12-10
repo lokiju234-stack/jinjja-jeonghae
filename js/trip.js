@@ -1417,7 +1417,7 @@
           places.length >= 2 && pref.step !== 'skeleton' ? { icon: '🧭', label: '하루 동선 길찾기', run: () => window.open(routeUrl(places.slice(0, 10)), '_blank', 'noopener') } : null,
           arr.length ? { icon: '📋', label: '이 날 일정 복사', run: () => U.copyQuiet([i == null ? '아이디어 보관함' : dayLabel(i), ...arr.map(x => '· ' + [x.start_time ? x.start_time.slice(0, 5) : '', x.title].filter(Boolean).join(' '))].join('\n')) } : null,
         ]);
-        return h('section', { class: 'panel day-sec' + (arr.length >= 5 ? ' dense' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
+        return h('section', { class: 'panel day-sec' + (arr.length ? ' dense' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
           onpointerdown: () => { if (active !== key) setActive(key); }, onfocusin: () => { if (active !== key) setActive(key); } },
           head,
           isCollapsed ? null : h('div', { class: 'day-body' }, main, mapBox));
