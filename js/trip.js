@@ -1120,7 +1120,6 @@
         // 지도는 기본으로 꺼 두고, 묻히지 않게 눈에 띄는 버튼으로 켜고 끔 (처음 한 번은 반짝임)
         let seen = true; try { seen = !!localStorage.getItem('eb-map-toggle-seen'); } catch {}
         const mapT = h('button', { type: 'button', class: 'pt-map' + (pref.showMap ? ' on' : '') + (seen ? '' : ' hint'), 'aria-pressed': String(!!pref.showMap),
-          title: '일차마다 일정 옆에 지도를 띄워요',
           onclick: () => { pref.showMap = !pref.showMap; savePref(); try { localStorage.setItem('eb-map-toggle-seen', '1'); } catch {} render(); } },
           h('span', { 'aria-hidden': 'true', text: '🗺' }), h('span', { class: 'pt-map-t', text: pref.showMap ? '지도 켜짐' : '지도 보기' }), h('span', { class: 'pt-map-sw', 'aria-hidden': 'true' }));
         put(toolbar, h('div', { class: 'pt-top' }, h('div', { class: 'pt-steps' }, stepBtns), h('div', { class: 'pt-right' }, mapT, view)), jump);
@@ -1339,7 +1338,7 @@
         const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
         const whoTag = mode === 'zones' && i != null ? h('span', { class: 'zone-tag' + (zone.some(sg => sg.assignee === me.id) ? ' me' : ''), text: zone.length ? '담당 ' + [...new Set(zone.map(sg => memberName(sg.assignee)))].join(', ') : '담당 없음' }) : null;
         // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
-        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
+        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.filter(mapShared).map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
         const pinNo = new Map(pins.map((p, k) => [p.x.id, k + 1]));
         const list = h('ol', { class: 'items', 'data-day': key });
         let mapBox = null, show = null;
@@ -1489,7 +1488,7 @@
                 prop ? h('span', { class: 'prop-tag', text: '후보' }) : null,
                 h('b', { class: 'it-title', text: x.title }),
                 x.cost ? h('span', { class: 'it-cost', text: won(x.cost) }) : null),
-              x.place ? h('div', { class: 'item-place' }, h('span', { class: 'pl-name', text: x.place }), mapBtns(x.place)) : null,
+              x.place ? h('div', { class: 'item-place' }, h('span', { class: 'pl-name', text: x.place }), mapShared(x) ? mapBtns(x.place) : (editable ? h('span', { class: 'map-off-tag', title: '다른 사람에게 지도를 보여 주지 않아요' }, '지도 숨김') : null)) : null,
               (x.memo || link || byName) ? h('div', { class: 'item-meta' },
                 x.memo ? h('span', { class: 'memo', text: x.memo }) : null,
                 link ? (linkInfo
@@ -1506,6 +1505,7 @@
           confirm ? { icon: prop ? '★' : '☆', label: prop ? '일정에 확정' : '후보로 돌리기', run: () => confirm.click() } : null,
           vote ? { icon: '👍', label: mine ? '좋아요 취소' : '좋아요', run: () => vote.click() } : null,
           n ? { icon: '📍', label: '지도에서 보기', run: () => show(x.id, true) } : null,
+          editable && (x.place || x.link) ? { icon: '🗺', label: mapShared(x) ? '지도에서 숨기기' : '지도에 보여 주기', run: () => setMapShare(x, !mapShared(x)) } : null,
           editable && dayKey(x) != null ? { icon: '📥', label: '보관함으로 옮기기', run: () => { move.value = 'idea'; move.onchange(); } } : null,
           '-',
           del ? { icon: '🗑', label: '삭제', danger: true, run: () => del.click() } : null,
@@ -1639,6 +1639,21 @@
 
       // ═════ 일정 입력 폼
       const EXAMPLES = { sight: '예: 성산일출봉 올라가기', food: '예: 흑돼지 저녁', move: '예: 김포공항 → 제주공항 비행기', stay: '예: 숙소 체크인', activity: '예: 우도 자전거 타기', shop: '예: 동문시장 기념품', etc: '예: 렌터카 반납' };
+      // 일정을 올린 사람이 이 장소를 다른 사람들 지도에 보여 줄지 정함 (서버 업데이트 011 전 일정은 보여 줌)
+      function mapShared(x) { return x.show_map !== false; }
+      let mapColOk = true;
+      async function withMapCol(fn, row) {
+        if (!mapColOk) { const { show_map, ...rest } = row; return fn(rest); }
+        try { return await fn(row); }
+        catch (e) {
+          if (!/show_map/.test(String((e && e.message) || ''))) throw e;
+          mapColOk = false; const { show_map, ...rest } = row; return fn(rest);
+        }
+      }
+      async function setMapShare(x, on) {
+        try { Object.assign(x, await withMapCol(r => B.update('plan_items', x.id, r), { show_map: on })); notify(); render(); say(on ? '지도에 보여 줘요' : '지도에서 숨겼어요'); }
+        catch { say('바꾸지 못했어요.'); }
+      }
       function itemForm(x, dayIdx, holder, presetCat) {
         const asProposal = mode === 'together' && !isOwner;
         const c0 = x ? x.category : (presetCat || 'sight');
@@ -1652,6 +1667,7 @@
         const mm = h('input', { type: 'text', maxlength: '500', placeholder: '메모 (예약 번호, 추천 이유 등)', value: x ? x.memo : '' });
         const lk = h('input', { type: 'url', maxlength: '500', placeholder: '지도 공유 링크나 예약·참고 링크 (선택)', value: x ? x.link : '' });
         const propBox = isOwner && mode === 'together' && !x ? h('input', { type: 'checkbox' }) : null;
+        const mapBox = h('input', { type: 'checkbox', class: 'map-share-cb' }); mapBox.checked = x ? mapShared(x) : false; // 새 일정은 기본으로 지도에 안 보임
         const err = h('p', { class: 'err-text', hidden: true });
         const save = h('button', { class: 'btn primary small', type: 'submit' }, x ? '저장' : (asProposal ? '후보로 올리기' : '추가'));
         const close = () => { openForms.delete(f); holder.replaceChildren(); holder.dispatchEvent(new Event('formclosed')); };
@@ -1666,7 +1682,8 @@
             h('label', { class: 'f' }, '비용(원)', cs),
             h('label', { class: 'f wide' }, '메모', mm),
             h('label', { class: 'f wide' }, '링크', lk),
-            h('p', { class: 'hint wide', text: '지도 앱에서 공유 → 링크 복사한 주소를 붙여 넣으면 옆에 지도가 떠요.' }),
+            h('label', { class: 'f wide map-share' }, h('span', { class: 'map-share-row' }, mapBox, h('b', { text: '🗺 다른 사람들 지도에 이 장소 보여 주기' })),
+              h('span', { class: 'hint', text: '켜면 일정표에서 "지도 보기"를 켠 사람에게 이 장소가 핀으로 떠요. 지도 앱 공유 링크를 붙여 넣으면 더 정확해요.' })),
             propBox ? h('label', { class: 'f wide check-line' }, propBox, '후보로 올려서 투표 받기') : null),
           err, h('div', { class: 'row' }, save, h('button', { class: 'btn small ghost', type: 'button', onclick: close }, '취소')));
         openForms.add(f);
@@ -1677,14 +1694,14 @@
           const link = lk.value.trim();
           if (link && !safeUrl(link)) { err.textContent = '링크는 http:// 또는 https:// 로 시작해야 해요.'; err.hidden = false; return; }
           const cost = Math.max(0, Math.min(100000000, parseInt(cs.value || '0', 10) || 0));
-          const row = { title, start_time: tm.value || null, category: cat.value, place: pl.value.trim(), cost, memo: mm.value.trim(), link };
+          const row = { title, start_time: tm.value || null, category: cat.value, place: pl.value.trim(), cost, memo: mm.value.trim(), link, show_map: mapBox.checked };
           save.disabled = true;
           try {
             const timeChanged = x && (x.start_time || '').slice(0, 5) !== (row.start_time || '');
-            if (x) Object.assign(x, await B.update('plan_items', x.id, timeChanged ? { ...row, sort: placeSort(dayKey(x), row.start_time, x.id) } : row));
+            if (x) Object.assign(x, await withMapCol(r => B.update('plan_items', x.id, r), timeChanged ? { ...row, sort: placeSort(dayKey(x), row.start_time, x.id) } : row));
             else {
               const extra = mode === 'together' && (asProposal || (propBox && propBox.checked)) ? { status: 'proposal' } : {};
-              items.push(await B.insert('plan_items', { ...row, ...extra, event_id: ev.id, day_index: dayIdx, sort: placeSort(dayIdx, row.start_time) }));
+              items.push(await withMapCol(r => B.insert('plan_items', r), { ...row, ...extra, event_id: ev.id, day_index: dayIdx, sort: placeSort(dayIdx, row.start_time) }));
             }
             notify(); openForms.delete(f); render();
           } catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; save.disabled = false; }

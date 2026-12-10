@@ -1197,3 +1197,9 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){.day-sec.dense .item{transition:none}.day-sec.dense .item:hover{transform:none}}
 @media (max-width:560px){.pt-map{padding:6px 9px}.pt-map .pt-map-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.pt-right{flex:none}}
+/* v46 일정마다 지도 공개 여부 (올린 사람이 정함) */
+.map-share{display:grid;gap:4px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--accent);background:color-mix(in oklab,var(--accent) 9%,var(--surface))}
+.map-share-row{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+.map-share-cb{width:18px;height:18px;accent-color:var(--accent)}
+.map-share .hint{font-weight:400}
+.map-off-tag{font-size:11px;font-weight:600;color:var(--muted);border:1px dashed var(--line);border-radius:999px;padding:1px 7px}
