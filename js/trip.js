@@ -1639,8 +1639,8 @@
 
       // ═════ 일정 입력 폼
       const EXAMPLES = { sight: '예: 성산일출봉 올라가기', food: '예: 흑돼지 저녁', move: '예: 김포공항 → 제주공항 비행기', stay: '예: 숙소 체크인', activity: '예: 우도 자전거 타기', shop: '예: 동문시장 기념품', etc: '예: 렌터카 반납' };
-      // 일정을 올린 사람이 이 장소를 다른 사람들 지도에 보여 줄지 정함 (서버 업데이트 011 전 일정은 보여 줌)
-      function mapShared(x) { return x.show_map !== false; }
+      // 일정을 올린 사람이 이 장소를 다른 사람들 지도에 보여 줄지 정함 (기본 꺼짐: 켠 일정만 지도에 뜸)
+      function mapShared(x) { return x.show_map === true; }
       let mapColOk = true;
       async function withMapCol(fn, row) {
         if (!mapColOk) { const { show_map, ...rest } = row; return fn(rest); }
