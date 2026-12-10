@@ -997,6 +997,33 @@
       const openThreads = new Set();
       const openRows = new Set(); // 휴대폰에서 탭해서 펼친 일정
       const touchUI = matchMedia('not ((hover: hover) and (pointer: fine))');
+      // 마우스로 접힌 일정 위에 올리면: 펼친 높이를 미리 재서, 위아래로 반씩 늘어나게 (아래 일정을 밀지 않음)
+      function hoverGrow(row) {
+        let leaveT = 0;
+        const reset = () => { row.classList.remove('hov'); row.style.height = row.style.marginTop = row.style.marginBottom = ''; };
+        row.addEventListener('mouseenter', () => {
+          if (touchUI.matches || !row.closest('.day-sec.dense') || row.querySelector('.item-form') || row.classList.contains('thread-open')) return;
+          clearTimeout(leaveT);
+          if (row.classList.contains('hov')) { // 접히는 중에 다시 올라옴
+            const h1 = +row.dataset.h1 || row.offsetHeight, h0 = +row.dataset.h0 || row.offsetHeight;
+            row.style.height = h1 + 'px'; row.style.marginTop = row.style.marginBottom = -(h1 - h0) / 2 + 'px'; return;
+          }
+          const h0 = row.offsetHeight;
+          const c = row.cloneNode(true); c.classList.add('hov', 'measure');
+          c.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;width:${row.offsetWidth}px;height:auto;transform:none`;
+          row.parentNode.append(c); const h1 = c.offsetHeight; c.remove();
+          row.dataset.h0 = h0; row.dataset.h1 = h1;
+          row.style.height = h0 + 'px'; row.classList.add('hov');
+          void row.offsetHeight; // 시작 높이를 확정한 뒤 늘림
+          row.style.height = h1 + 'px'; row.style.marginTop = row.style.marginBottom = -(h1 - h0) / 2 + 'px';
+        });
+        row.addEventListener('mouseleave', () => {
+          if (!row.classList.contains('hov')) return;
+          row.style.height = (+row.dataset.h0 || 0) + 'px'; row.style.marginTop = row.style.marginBottom = '0px';
+          leaveT = setTimeout(reset, 430);
+        });
+        row.addEventListener('click', e => { if (e.target.closest('button, select, a')) { clearTimeout(leaveT); reset(); } }, true);
+      }
       const collapsed = new Set();
       let segFormOpen = false, drag = null, skOpen = false;
       let active = null; // 도구 막대로 일정을 넣을 날 ('0','1',…, 'idea')
@@ -1473,6 +1500,7 @@
         const editable = canEdit(x);
         const prop = statusOf(x) === 'proposal';
         const row = h('li', { class: 'item' + (x.done ? ' done' : '') + (prop ? ' proposal' : '') + (editable ? '' : ' locked') + (n && show ? ' has-pin' : '') + (openRows.has(x.id) ? ' open' : ''), 'data-id': String(x.id) });
+        hoverGrow(row);
         // 일정 칸을 누르면: 옆 지도가 이 장소로 바뀌고, 휴대폰에서 일정 많은 날이면 접힌 칸이 펼쳐지거나 접힘
         // (버튼·입력칸·링크·댓글은 제외)
         row.addEventListener('click', e => {

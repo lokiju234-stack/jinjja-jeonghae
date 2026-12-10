@@ -1186,16 +1186,21 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 
 /* v45 일정이 많은 날은 살짝 작게, 마우스를 올리면 커짐 (마우스가 있는 기기에서만) */
 @media (hover:hover) and (pointer:fine){
-  .day-sec.dense .item{padding:6px 10px;gap:4px;transition:padding .2s ease,transform .2s ease,box-shadow .2s ease}
-  .day-sec.dense .item .item-title{font-size:.93em;transition:font-size .2s ease}
-  .day-sec.dense .item .item-place,.day-sec.dense .item .item-meta,.day-sec.dense .item .item-actions{max-height:0;opacity:0;overflow:hidden;transition:max-height .25s ease,opacity .2s ease}
-  .day-sec.dense .item:hover,.day-sec.dense .item:focus-within{padding:10px 12px;gap:8px;transform:scale(1.015);box-shadow:0 8px 22px -12px rgb(0 0 0 / .45);position:relative;z-index:2}
-  .day-sec.dense .item:hover .item-title,.day-sec.dense .item:focus-within .item-title{font-size:1em}
-  .day-sec.dense .item:hover .item-place,.day-sec.dense .item:hover .item-meta,.day-sec.dense .item:hover .item-actions,
-  .day-sec.dense .item:focus-within .item-place,.day-sec.dense .item:focus-within .item-meta,.day-sec.dense .item:focus-within .item-actions{max-height:200px;opacity:1}
-  .day-sec.dense .item.thread-open .item-actions{max-height:200px;opacity:1}
+  /* 접힌 일정: 마우스를 올리면 JS(.hov)가 높이를 재서 위아래로 같은 만큼 늘림 → 다른 일정은 안 밀림 */
+  .day-sec.dense .item{--ez:cubic-bezier(.22,.8,.24,1);padding:6px 10px;gap:4px;position:relative;
+    transition:height .42s var(--ez),margin .42s var(--ez),padding .42s var(--ez),gap .42s var(--ez),transform .42s var(--ez),box-shadow .42s var(--ez)}
+  .day-sec.dense .item .item-title{font-size:.93em;transition:font-size .42s var(--ez)}
+  .day-sec.dense .item .item-place,.day-sec.dense .item .item-meta,.day-sec.dense .item .item-actions,.day-sec.dense .item .item-photos{display:none}
+  .day-sec.dense .item.hov,.day-sec.dense .item:focus-within,.day-sec.dense .item.thread-open{padding:10px 12px;gap:8px;z-index:3}
+  .day-sec.dense .item.hov{overflow:hidden;transform:scale(1.012);box-shadow:0 14px 30px -14px rgb(0 0 0 / .55)}
+  .day-sec.dense .item.hov .item-title,.day-sec.dense .item:focus-within .item-title{font-size:1em}
+  .day-sec.dense .item.hov :is(.item-place,.item-meta,.item-actions,.item-photos),
+  .day-sec.dense .item:focus-within :is(.item-place,.item-meta,.item-actions,.item-photos){display:flex;animation:hovIn .38s var(--ez) both}
+  .day-sec.dense .item.thread-open .item-actions{display:flex}
+  .day-sec.dense .item.measure,.day-sec.dense .item.measure *{transition:none!important;animation:none!important}
 }
-@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){.day-sec.dense .item{transition:none}.day-sec.dense .item:hover{transform:none}}
+@keyframes hovIn{from{opacity:0}to{opacity:1}}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){.day-sec.dense .item{transition:none}.day-sec.dense .item.hov{transform:none}.day-sec.dense .item.hov :is(.item-place,.item-meta,.item-actions,.item-photos){animation:none}}
 @media (max-width:560px){.pt-map{padding:6px 9px}.pt-map .pt-map-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.pt-right{flex:none}}
 /* v46 일정마다 지도 공개 여부 (올린 사람이 정함) */
 .map-share{display:grid;gap:4px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--accent);background:color-mix(in oklab,var(--accent) 9%,var(--surface))}
