@@ -23,7 +23,7 @@
     return Array.from(buf, n => a[n % a.length]).join('');
   }
   const PHOTO_BUCKET = 'trip-photos';
-  const TABLES = ['plan_items', 'plan_segments', 'plan_comments', 'plan_votes', 'checklist_items', 'expenses', 'diary_entries'];
+  const TABLES = ['plan_items', 'plan_segments', 'plan_comments', 'plan_votes', 'dest_ideas', 'dest_votes', 'checklist_items', 'expenses', 'diary_entries'];
   function tableOk(t) { if (!TABLES.includes(t)) throw new Error('허용되지 않은 데이터예요.'); }
 
   function friendlyAuthError(e) {
@@ -314,12 +314,12 @@
       async createEvent(ev) {
         const u = need();
         const row = { id: uuid(), code: makeCode(), owner_id: u.id, owner_name: u.name, description: '', closed: false,
-          date_mode: 'poll', start_date: null, end_date: null, confirmed_start: null, confirmed_end: null, trip_days: null, created_at: now(), ...ev };
+          date_mode: 'poll', start_date: null, end_date: null, confirmed_start: null, confirmed_end: null, trip_days: null, destination: '', dest_mode: '', created_at: now(), ...ev };
         db.events.push(row);
         db.members.push({ event_id: row.id, user_id: u.id, role: 'owner', display_name: u.name, joined_at: now() });
         save(); return delay(row);
       },
-      async getEvent(code) { need(); const e = db.events.find(x => x.code === code); return delay(e && isMem(e.id) ? e : null); },
+      async getEvent(code) { need(); const e = db.events.find(x => x.code === code); return delay(e && isMem(e.id) ? { destination: '', dest_mode: '', ...e } : null); },
       async myEvents() {
         const u = need();
         return delay(db.events

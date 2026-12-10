@@ -1063,3 +1063,37 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .pick-when .len{font-weight:500;color:var(--muted);font-size:14px}
 .pick-ctl{justify-content:space-between;gap:8px;flex-wrap:wrap}
 .heat .day{cursor:pointer}
+/* v40 — 어디로 (여행지 후보·투표) */
+.dest-form{display:grid;gap:8px;margin:4px 0 14px}
+
+.dest-list{display:grid;gap:10px}
+.dest-card{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;background:var(--surface)}
+.dest-card.top{border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}
+.dest-card.chosen{border-color:var(--ok);background:var(--ok-soft)}
+.dest-main{min-width:0;display:grid;gap:4px}
+.dest-title{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dest-title b{font-size:16px}
+.dest-memo{margin:0;font-size:14px;overflow-wrap:anywhere}
+.dest-link{font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;justify-self:start}
+.dest-link:hover{text-decoration:underline}
+.dest-by{margin:0}
+.dest-acts{display:flex;gap:6px;align-items:center;flex-shrink:0}
+.btn.vote{min-width:58px;font-variant-numeric:tabular-nums}
+.btn.vote.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.dest-card .prop-tag.ok{background:var(--ok);color:#fff}
+.dest-set{border-color:var(--ok)}
+.dest-set-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.dest-name{font-family:var(--f-display);font-size:24px;font-weight:400}
+.ov-cnt{font-weight:600;color:var(--muted);font-size:12px}
+@media (max-width:560px){
+  .dest-card{flex-direction:column;gap:8px}
+  .dest-acts{align-self:stretch}
+  .dest-acts .btn.vote{flex:1}
+}
+/* v42 여행지 정했는지 (계획 방식 다음 단계) */
+.dest-pick{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dest-in{display:flex;gap:8px;margin-top:10px}
+.dest-in input{flex:1;min-width:0}
+.dest-step{display:grid;gap:6px}
+.badge.dest-badge{background:var(--ok-soft);color:var(--ink);border-color:color-mix(in oklab,var(--ok) 40%,var(--line))}
+@media (max-width:560px){.dest-pick{grid-template-columns:1fr}}
