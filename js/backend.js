@@ -216,7 +216,9 @@
           if (files.length) await sb.storage.from(PHOTO_BUCKET).remove(files);
         }
         const { data: mine } = await sb.from('diary_entries').select('photos').eq('author_id', user.id);
-        const myPhotos = (mine || []).flatMap(r => r.photos || []);
+        // 일정 사진 칸(012)이 없으면 오류만 나고 넘어감
+        const { data: myItems } = await sb.from('plan_items').select('photos').eq('created_by', user.id);
+        const myPhotos = [...(mine || []), ...(myItems || [])].flatMap(r => r.photos || []);
         if (myPhotos.length) await sb.storage.from(PHOTO_BUCKET).remove(myPhotos);
         must(await sb.rpc('delete_my_account'));
         await sb.auth.signOut().catch(() => {});

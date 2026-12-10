@@ -1255,3 +1255,30 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
   .day-sec.has-map .day-map .map-frame{order:-1}
   .day-sec.has-map .day-map .map-card{display:none}
 }
+/* v54 일정 사진: 일정 칸에서 넣고, 일정표 지도 칸에서 지도와 번갈아 보임 */
+.if-photo-box{display:grid;gap:6px}
+.if-photo-head{font-size:13px;font-weight:700;color:var(--ink)}
+.if-photo-head small{font-weight:400;color:var(--muted)}
+.if-photos{display:flex;flex-wrap:wrap;gap:8px}
+.if-ph{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--sunk);display:grid;place-items:center}
+.if-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.if-ph-x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgb(0 0 0 / .6);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+.if-ph-add{width:72px;height:72px;border-radius:10px;border:1.5px dashed var(--line);background:none;color:var(--muted);font:inherit;font-size:12px;display:grid;place-content:center;gap:0;cursor:pointer}
+.if-ph-add b{font-size:22px;line-height:1;color:var(--accent)}
+.if-ph-add:hover{border-color:var(--accent);color:var(--ink)}
+.map-frame .mf-photo{position:absolute;inset:0;display:none;background:#000}
+.map-frame .mf-img{width:100%;height:100%;object-fit:cover;display:block}
+.map-frame[data-view="photo"] .mf-photo{display:block;animation:mfFade .35s ease}
+.map-frame[data-view="photo"] .map-iframe{visibility:hidden}
+.map-frame .mf-seg{display:none;position:absolute;right:8px;bottom:8px;z-index:3;padding:3px;gap:2px;border-radius:999px;background:rgb(20 22 30 / .72);backdrop-filter:blur(6px)}
+.map-frame.has-photo:not(.no-map) .mf-seg{display:inline-flex}
+.mf-seg button{border:0;background:none;color:#cfd3dc;font:inherit;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;cursor:pointer}
+.mf-seg button[aria-pressed="true"]{background:#fff;color:#111}
+.mf-count{position:absolute;left:10px;bottom:10px;font-size:12px;font-weight:700;color:#fff;background:rgb(0 0 0 / .5);padding:2px 8px;border-radius:999px}
+.mf-count:empty{display:none}
+@keyframes mfFade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.map-frame[data-view="photo"] .mf-photo{animation:none}}
+.tab-ph{font-size:11px}
+.ph-tag{font-size:11px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+.item-photos{display:flex;gap:6px;flex-wrap:wrap}
+.item-photos img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}

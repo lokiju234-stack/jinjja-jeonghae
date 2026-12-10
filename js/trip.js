@@ -1008,7 +1008,16 @@
             B.list('plan_items', ev.id), B.list('plan_segments', ev.id),
             B.list('plan_comments', ev.id).catch(() => []), B.list('plan_votes', ev.id).catch(() => [])]);
         } catch (e) { grid.replaceChildren(h('div', { class: 'banner err', text: '일정표를 불러오지 못했어요.' })); return; }
+        await loadPhotoUrls();
         if (!stale()) render();
+      }
+      // 일정 사진: 비공개 저장소라 잠깐 쓰는 주소를 받아 둠
+      const photoUrl = new Map();
+      const photosOf = x => (Array.isArray(x.photos) ? x.photos : []).filter(p => photoUrl.has(p));
+      async function loadPhotoUrls() {
+        const need = [...new Set(items.flatMap(x => Array.isArray(x.photos) ? x.photos : []))].filter(p => !photoUrl.has(p));
+        if (!need.length) return;
+        try { const u = await B.photoUrls(need); Object.entries(u).forEach(([k, v]) => photoUrl.set(k, v)); } catch {}
       }
       refresh = async () => {
         if (openForms.size || segFormOpen || drag || typing()) return;
@@ -1344,23 +1353,64 @@
         const tags = here.length ? h('span', { class: 'day-segs' }, here.flatMap((sg, k) => [k ? h('span', { class: 'arrow', text: '→' }) : null, h('span', { class: `seg-tag seg-${sg.color}`, text: sg.name })])) : null;
         const whoTag = mode === 'zones' && i != null ? h('span', { class: 'zone-tag' + (zone.some(sg => sg.assignee === me.id) ? ' me' : ''), text: zone.length ? '담당 ' + [...new Set(zone.map(sg => memberName(sg.assignee)))].join(', ') : '담당 없음' }) : null;
         // 지도: 장소나 지도 링크가 있는 일정만 번호를 붙여 옆에 띄움
-        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.filter(x => mapShared(x) || x.created_by === me.id).map(x => ({ x, t: mapTarget(x) })).filter(p => p.t) : [];
+        const pins = pref.showMap && pref.step !== 'skeleton' ? arr.map(x => ({ x, t: mapShared(x) || x.created_by === me.id ? mapTarget(x) : null, ph: photosOf(x) })).filter(p => p.t || p.ph.length) : [];
         const pinNo = new Map(pins.map((p, k) => [p.x.id, k + 1]));
         const list = h('ol', { class: 'items', 'data-day': key });
         let mapBox = null, show = null;
         if (pins.length && !isCollapsed) {
           const frame = h('iframe', { class: 'map-iframe', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true });
+          // 사진이 있는 일정은 지도 ↔ 사진을 번갈아 보여 줌 (누르면 자동 전환 멈춤)
+          const img = h('img', { class: 'mf-img', alt: '' });
+          const pPrev = h('button', { type: 'button', class: 'cv-nav prev', 'aria-label': '이전 사진' }, '‹');
+          const pNext = h('button', { type: 'button', class: 'cv-nav next', 'aria-label': '다음 사진' }, '›');
+          const pCount = h('span', { class: 'mf-count' });
+          const photoPane = h('div', { class: 'mf-photo' }, img, pPrev, pNext, pCount);
+          const segMap = h('button', { type: 'button' }, '🗺 지도'), segPh = h('button', { type: 'button' }, '📷 사진');
+          const seg = h('div', { class: 'mf-seg', role: 'group', 'aria-label': '지도/사진' }, segMap, segPh);
+          const media = h('div', { class: 'map-frame', 'data-view': 'map' }, frame, photoPane, seg);
+          let cur = null, phIdx = 0, auto = true, timer = null;
+          const setView = v => {
+            media.dataset.view = v;
+            segMap.setAttribute('aria-pressed', String(v === 'map')); segPh.setAttribute('aria-pressed', String(v === 'photo'));
+          };
+          const drawPhoto = () => {
+            const ph = cur ? cur.ph : []; if (!ph.length) return;
+            phIdx = (phIdx + ph.length) % ph.length;
+            img.src = photoUrl.get(ph[phIdx]); img.alt = `${cur.x.title} 사진 ${phIdx + 1}`;
+            pCount.textContent = ph.length > 1 ? `${phIdx + 1} / ${ph.length}` : '';
+            pPrev.hidden = pNext.hidden = ph.length < 2;
+          };
+          const stopAuto = () => { auto = false; clearInterval(timer); };
+          const tick = () => {
+            if (!media.isConnected) { clearInterval(timer); return; }
+            if (!cur || !cur.ph.length || !cur.t) return;
+            if (media.dataset.view === 'map') { setView('photo'); drawPhoto(); }
+            else if (phIdx < cur.ph.length - 1) { phIdx++; drawPhoto(); }
+            else { phIdx = 0; setView('map'); }
+          };
+          segMap.onclick = () => { stopAuto(); setView('map'); };
+          segPh.onclick = () => { stopAuto(); setView('photo'); drawPhoto(); };
+          pPrev.onclick = () => { stopAuto(); phIdx--; drawPhoto(); };
+          pNext.onclick = () => { stopAuto(); phIdx++; drawPhoto(); };
+          media.addEventListener('focusin', e => { if (e.target !== frame) stopAuto(); });
           const tabs = h('div', { class: 'map-tabs', role: 'tablist', 'aria-label': (i == null ? '보관함' : dayLabel(i)) + ' 장소' },
             pins.map((p, k) => h('button', { type: 'button', role: 'tab', class: 'map-tab', 'data-id': String(p.x.id), title: p.t.q, onclick: () => show(p.x.id, true) },
-              h('b', { class: 'pin-no cat-' + p.x.category, text: String(k + 1) }), h('span', { text: p.x.title }))));
+              h('b', { class: 'pin-no cat-' + p.x.category, text: String(k + 1) }), h('span', { text: p.x.title }), p.ph.length ? h('small', { class: 'tab-ph', 'aria-label': `사진 ${p.ph.length}장`, text: '📷' }) : null)));
           const card = h('div', { class: 'map-card', 'aria-live': 'polite' });
           show = (id, user) => {
             const p = pins.find(q => String(q.x.id) === String(id)) || pins[0];
-            const x = p.x, n = pinNo.get(x.id), info = p.t.info, link = safeUrl(x.link);
+            const x = p.x, n = pinNo.get(x.id), info = p.t ? p.t.info : null, link = safeUrl(x.link);
             mapSel.set(key, x.id);
-            const url = embedUrl(p.t.embed);
-            if (frame.getAttribute('src') !== url) frame.setAttribute('src', url);
-            frame.title = `${x.title} 위치 지도`;
+            if (p.t) {
+              const url = embedUrl(p.t.embed);
+              if (frame.getAttribute('src') !== url) frame.setAttribute('src', url);
+              frame.title = `${x.title} 위치 지도`;
+            }
+            if (cur !== p) { cur = p; phIdx = 0; }
+            media.classList.toggle('has-photo', p.ph.length > 0); media.classList.toggle('no-map', !p.t);
+            setView(!p.t || (user && p.ph.length) ? 'photo' : 'map'); // 일정을 눌렀고 사진이 있으면 사진부터
+            if (p.ph.length) drawPhoto();
+            clearInterval(timer); if (auto && p.t && p.ph.length) timer = setInterval(tick, 6000);
             tabs.querySelectorAll('.map-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.id === String(x.id))));
             list.querySelectorAll(':scope > .item').forEach(li => li.classList.toggle('on-map', li.dataset.id === String(x.id)));
             card.replaceChildren(...[
@@ -1370,13 +1420,13 @@
                 h('span', { class: 'cat cat-' + x.category, text: CATS[x.category] || '기타' }),
                 statusOf(x) === 'proposal' ? h('span', { class: 'prop-tag', text: '후보' }) : null,
                 h('b', { class: 'mc-title', text: x.title })),
-              h('div', { class: 'mc-place', text: x.place || p.t.q }),
+              (x.place || p.t) ? h('div', { class: 'mc-place', text: x.place || p.t.q }) : null,
               (x.cost || x.memo) ? h('div', { class: 'mc-meta' },
                 x.cost ? h('span', { text: won(x.cost) }) : null,
                 x.memo ? h('span', { class: 'memo', text: x.memo }) : null) : null,
               h('div', { class: 'mc-links' },
                 info && link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow', class: `maplink own mk-${info.kind}` }, h('i'), `올려 둔 ${MAPS[info.kind].label} 링크`) : null,
-                mapBtns(p.t.q))].filter(Boolean));
+                p.t ? mapBtns(p.t.q) : null)].filter(Boolean));
             if (user) {
               const tab = tabs.querySelector('[aria-selected="true"]');
               if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1384,7 +1434,7 @@
             }
           };
           // 핀이 하나면 위 탭과 아래 설명 칸은 왼쪽 일정과 같은 내용이라 숨김
-          mapBox = h('aside', { class: 'day-map' + (pins.length === 1 ? ' single' : '') }, tabs, h('div', { class: 'map-frame' }, frame), card);
+          mapBox = h('aside', { class: 'day-map' + (pins.length === 1 ? ' single' : '') }, tabs, media, card);
         }
         list.append(...arr.map(x => itemRow(x, pinNo.get(x.id), show)));
         const emptyText = pref.step === 'vote' ? '아직 올라온 후보가 없어요.'
@@ -1458,7 +1508,7 @@
         const del = canDelete(x) ? h('button', { class: 'btn small ghost danger', type: 'button' }, '삭제') : null;
         if (del) del.onclick = async () => {
           if (!await ask({ title: `'${x.title}' 일정을 지울까요?`, body: '댓글과 투표도 같이 지워져요.' })) return;
-          try { await B.remove('plan_items', x.id); items = items.filter(y => y.id !== x.id); notify(); render(); } catch (e) { del.textContent = '삭제 실패'; }
+          try { await B.remove('plan_items', x.id); items = items.filter(y => y.id !== x.id); if (Array.isArray(x.photos) && x.photos.length) B.deletePhotos(x.photos).catch(() => {}); notify(); render(); } catch (e) { del.textContent = '삭제 실패'; }
         };
         const move = editable ? h('select', { class: 'mini', 'aria-label': '다른 날로 옮기기' },
           h('option', { value: '', text: '옮기기…' }),
@@ -1506,7 +1556,11 @@
                 h('span', { class: 'cat cat-' + x.category, text: CATS[x.category] || '기타' }),
                 prop ? h('span', { class: 'prop-tag', text: '후보' }) : null,
                 h('b', { class: 'it-title', text: x.title }),
+                photosOf(x).length ? h('span', { class: 'ph-tag', title: `사진 ${photosOf(x).length}장`, text: '📷 ' + photosOf(x).length }) : null,
                 x.cost ? h('span', { class: 'it-cost', text: won(x.cost) }) : null),
+              // 옆 지도 칸이 없을 때(지도 보기 꺼짐)는 일정 안에 작은 사진을 보여 줌
+              !n && photosOf(x).length ? h('div', { class: 'item-photos' }, photosOf(x).map((pth, k) =>
+                h('a', { href: photoUrl.get(pth), target: '_blank', rel: 'noopener', 'aria-label': `${x.title} 사진 ${k + 1} 크게 보기` }, h('img', { src: photoUrl.get(pth), alt: '', loading: 'lazy' })))) : null,
               x.place ? h('div', { class: 'item-place' }, h('span', { class: 'pl-name', text: x.place }), mapShared(x) ? mapBtns(x.place) : (editable ? h('span', { class: 'map-off-tag', title: '다른 사람에게 지도를 보여 주지 않아요' }, '지도 숨김') : null)) : null,
               (x.memo || link || byName) ? h('div', { class: 'item-meta' },
                 x.memo ? h('span', { class: 'memo', text: x.memo }) : null,
@@ -1674,14 +1728,22 @@
         };
         return b;
       }
-      let mapColOk = true;
+      // 서버 업데이트(011 show_map, 012 photos) 전이면 그 칸 없이 저장
+      const missingCols = new Set();
       async function withMapCol(fn, row) {
-        if (!mapColOk) { const { show_map, ...rest } = row; return fn(rest); }
-        try { return await fn(row); }
-        catch (e) {
-          if (!/show_map/.test(String((e && e.message) || ''))) throw e;
-          mapColOk = false; const { show_map, ...rest } = row; return fn(rest);
+        let r = { ...row };
+        missingCols.forEach(c => delete r[c]);
+        for (let tries = 0; tries < 3; tries++) {
+          try { return await fn(r); }
+          catch (e) {
+            const m = String((e && e.message) || '');
+            const c = ['show_map', 'photos'].find(k => k in r && m.includes(k));
+            if (!c) throw e;
+            missingCols.add(c); if (c === 'photos' && (r.photos || []).length) say('사진은 서버 업데이트 뒤에 저장돼요.');
+            delete r[c];
+          }
         }
+        return fn(r);
       }
       async function setMapShare(x, on) {
         try { Object.assign(x, await withMapCol(r => B.update('plan_items', x.id, r), { show_map: on })); notify(); render(); say(on ? '지도에 보여 줘요' : '지도에서 숨겼어요'); }
@@ -1701,6 +1763,31 @@
         const lk = h('input', { type: 'url', maxlength: '500', placeholder: '지도 공유 링크나 예약·참고 링크 (선택)', value: x ? x.link : '' });
         const propBox = isOwner && mode === 'together' && !x ? h('input', { type: 'checkbox' }) : null;
         let mapOn = x ? mapShared(x) : newMap; // 새 일정은 아래 막대 스위치 값(처음엔 꺼짐)
+        // 사진 (최대 4장): 저장할 때 올림
+        const MAXP = 4;
+        let kept = x && Array.isArray(x.photos) ? x.photos.slice() : [];
+        const fresh = []; // { blob, url }
+        const phList = h('div', { class: 'if-photos' });
+        const phMsg = h('span', { class: 'hint', role: 'status' });
+        const phInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+        const drawPhotos = () => {
+          const n = kept.length + fresh.length;
+          phList.replaceChildren(
+            ...kept.map(pth => h('span', { class: 'if-ph' }, photoUrl.has(pth) ? h('img', { src: photoUrl.get(pth), alt: '' }) : h('i', { text: '📷' }),
+              h('button', { type: 'button', class: 'if-ph-x', 'aria-label': '이 사진 빼기', onclick: () => { kept = kept.filter(q => q !== pth); drawPhotos(); } }, '×'))),
+            ...fresh.map(fl => h('span', { class: 'if-ph' }, h('img', { src: fl.url, alt: '' }),
+              h('button', { type: 'button', class: 'if-ph-x', 'aria-label': '이 사진 빼기', onclick: () => { fresh.splice(fresh.indexOf(fl), 1); URL.revokeObjectURL(fl.url); drawPhotos(); } }, '×'))),
+            n < MAXP ? h('button', { type: 'button', class: 'if-ph-add', onclick: () => phInput.click() }, h('b', { text: '+' }), h('span', { text: n ? '더 넣기' : '사진 넣기' })) : null);
+        };
+        phInput.onchange = async () => {
+          const fs = [...phInput.files].slice(0, MAXP - kept.length - fresh.length); phInput.value = '';
+          if (!fs.length) { phMsg.textContent = `사진은 ${MAXP}장까지 넣을 수 있어요.`; return; }
+          phMsg.textContent = '사진 준비 중…';
+          for (const fl of fs) { try { const blob = await shrinkPhoto(fl); fresh.push({ blob, url: URL.createObjectURL(blob) }); } catch (e) { phMsg.textContent = e.message; } }
+          if (phMsg.textContent === '사진 준비 중…') phMsg.textContent = '';
+          drawPhotos();
+        };
+        drawPhotos();
         const mapSw = mapSwitch(mapOn, v => { mapOn = v; if (!x) setNewMap(v); renderDock(); },
           on => on ? '🗺 지도에 보여 줘요' : '🗺 지도에 안 보여 줘요');
         const err = h('p', { class: 'err-text', hidden: true });
@@ -1717,6 +1804,7 @@
             h('label', { class: 'f' }, '비용(원)', cs),
             h('label', { class: 'f wide' }, '메모', mm),
             h('label', { class: 'f wide' }, '링크', lk),
+            h('div', { class: 'f wide if-photo-box' }, h('span', { class: 'if-photo-head' }, '사진', h('small', { text: ` (최대 ${MAXP}장 · 일정표 지도 칸에 지도와 번갈아 보여요)` })), phList, phMsg, phInput),
             h('div', { class: 'f wide map-share' }, h('span', { class: 'map-share-row' }, h('b', { text: '다른 사람들에게 지도 보여 주기' }), mapSw),
               h('span', { class: 'hint', text: '켜면 일정표에서 "지도 보기"를 켠 사람에게 이 장소가 핀으로 떠요. 지도 앱 공유 링크를 붙여 넣으면 더 정확해요.' })),
             propBox ? h('label', { class: 'f wide check-line' }, propBox, '후보로 올려서 투표 받기') : null),
@@ -1731,15 +1819,24 @@
           const cost = Math.max(0, Math.min(100000000, parseInt(cs.value || '0', 10) || 0));
           const row = { title, start_time: tm.value || null, category: cat.value, place: pl.value.trim(), cost, memo: mm.value.trim(), link, show_map: mapOn };
           save.disabled = true;
+          const before = x && Array.isArray(x.photos) ? x.photos.slice() : [];
           try {
+            if (fresh.length && !missingCols.has('photos')) {
+              save.textContent = '사진 올리는 중…';
+              for (const fl of fresh.splice(0)) kept.push(await B.uploadPhoto(ev.id, fl.blob));
+            }
+            if (!missingCols.has('photos') && (x || kept.length)) row.photos = kept.slice();
             const timeChanged = x && (x.start_time || '').slice(0, 5) !== (row.start_time || '');
             if (x) Object.assign(x, await withMapCol(r => B.update('plan_items', x.id, r), timeChanged ? { ...row, sort: placeSort(dayKey(x), row.start_time, x.id) } : row));
             else {
               const extra = mode === 'together' && (asProposal || (propBox && propBox.checked)) ? { status: 'proposal' } : {};
               items.push(await withMapCol(r => B.insert('plan_items', r), { ...row, ...extra, event_id: ev.id, day_index: dayIdx, sort: placeSort(dayIdx, row.start_time) }));
             }
+            const gone = before.filter(q => !kept.includes(q));
+            if (gone.length && !missingCols.has('photos')) B.deletePhotos(gone).catch(() => {});
+            await loadPhotoUrls();
             notify(); openForms.delete(f); render();
-          } catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; save.disabled = false; }
+          } catch (ex) { err.textContent = '저장하지 못했어요: ' + ex.message; err.hidden = false; save.disabled = false; save.textContent = x ? '저장' : (asProposal ? '후보로 올리기' : '추가'); }
         });
         setTimeout(() => ttl.focus({ preventScroll: true }), 0);
         return f;
