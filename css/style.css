@@ -1097,3 +1097,47 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--sunk);border:1
 .dest-step{display:grid;gap:6px}
 .badge.dest-badge{background:var(--ok-soft);color:var(--ink);border-color:color-mix(in oklab,var(--ok) 40%,var(--line))}
 @media (max-width:560px){.dest-pick{grid-template-columns:1fr}}
+/* v43 여행 첫 화면 (어디 · 언제 · D-day 바 · 진행 단계 · 지도) */
+.ov.no-date{grid-template-areas:"plan" "side"}
+@media (min-width:900px){.ov.no-date{grid-template-areas:"plan side"}}
+.cover{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);padding:20px}
+.cover.loading{min-height:160px;place-items:center}
+@media (min-width:860px){.cover{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch}}
+.cv-info{display:grid;gap:12px;align-content:start;min-width:0}
+.cv-where,.cv-when{display:grid;gap:2px}
+.cv-place{font-family:var(--f-display);font-size:30px;font-weight:400;line-height:1.15;overflow-wrap:anywhere}
+.cv-place::before{content:'📍 ';font-size:22px}
+.cv-place.none{font-family:inherit;font-size:18px;font-weight:600;color:var(--muted)}
+.cv-place.none::before{content:''}
+.cv-place small{font-size:14px;font-weight:500}
+.cv-big{font-family:var(--f-num);font-size:40px;font-weight:700;line-height:1.05;letter-spacing:-.02em;color:var(--accent)}
+.cv-big.small{font-family:inherit;font-size:22px;color:var(--ink)}
+.cv-sub{color:var(--muted);font-size:14px}
+.cv-bar{position:relative;height:14px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);overflow:visible}
+.cv-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,color-mix(in oklab,var(--accent) 55%,var(--surface)),var(--accent));transition:width .6s ease}
+.cv-bar.poll i{background:var(--ok)}
+.cv-bar.on-trip i{background:linear-gradient(90deg,var(--ok),var(--accent))}
+.cv-bar.done i{background:var(--muted)}
+.cv-plane{position:absolute;top:50%;transform:translate(-50%,-55%);font-size:18px;line-height:1;filter:drop-shadow(0 1px 2px rgb(0 0 0 / .25))}
+.cv-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:-6px}
+.cover .btn{justify-self:start}
+.cv-prog{display:grid;gap:6px}
+.cv-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.cv-steps a{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 5px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600}
+.cv-steps a:hover{border-color:var(--accent)}
+.cv-steps small{font-weight:500;color:var(--muted)}
+.cv-dot{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--sunk);color:var(--muted);font-size:11px;font-weight:700}
+.cv-steps li.ok .cv-dot{background:var(--ok);color:#fff}
+.cv-steps li.ok a{border-color:color-mix(in oklab,var(--ok) 45%,var(--line))}
+.cv-steps li.next a{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in oklab,var(--accent) 22%,transparent)}
+.cv-steps li.next .cv-dot{background:var(--accent);color:#fff}
+.cv-facts{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted)}
+.cv-facts b{color:var(--ink)}
+.cv-map{position:relative;min-height:240px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--sunk)}
+.cv-map .map-iframe{position:absolute;inset:0;height:100%}
+.cv-maplink{position:absolute;right:8px;bottom:8px;padding:4px 10px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;box-shadow:0 2px 8px rgb(0 0 0 / .18)}
+.cv-map.empty{display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;padding:20px;color:var(--muted)}
+.cv-map.empty p{margin:0}
+.cv-map-ic{font-size:34px}
+@media (max-width:560px){.cover{padding:16px}.cv-place{font-size:26px}.cv-big{font-size:34px}.cv-map{min-height:200px}}
+@media (prefers-reduced-motion:reduce){.cv-bar i{transition:none}}
