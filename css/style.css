@@ -67,7 +67,7 @@ h3{margin:0;font-size:16px}
 
 /* forms */
 label.f{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
-input[type=text],input[type=email],input[type=password],input[type=date],select,textarea{font:inherit;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%;min-width:0}
+input[type=text],input[type=email],input[type=password],input[type=date],input[type=time],input[type=url],input[type=search],select,textarea{font:inherit;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%;min-width:0}
 textarea{resize:vertical;min-height:44px}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--ink);font-weight:400}
@@ -654,8 +654,9 @@ button.pin-no:hover{outline:2px solid currentColor;outline-offset:1px}
 .cmt.mine .cmt-head b{color:var(--accent)}
 .linkbtn{font:inherit;font-size:12px;border:0;background:none;color:var(--muted);cursor:pointer;padding:0;text-decoration:underline}
 .thread form input{flex:1;min-width:0}
-.check-line{flex-direction:row;align-items:center;gap:8px;display:flex}
+.check-line,label.f.check-line{display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);cursor:pointer}
 .check-line input{width:auto}
+.check-line input[type=checkbox]{flex:none;width:18px;height:18px;margin:0;accent-color:var(--accent)}
 .hint.lock{padding:8px 10px;border-radius:8px;background:var(--sunk);margin:0}
 .empty-hint{margin:0}
 /* 끌어서 옮기기 */
