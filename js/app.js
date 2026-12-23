@@ -77,6 +77,47 @@
   const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
   const shareUrl = code => `${location.origin}${location.pathname}#/e/${code}`;
   function setPage(...nodes) { tip.hide(); app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
+  // 여행마다 고유한 색 (초대 코드로 정해져서 누가 어디서 열어도 같음)
+  const HUES = ['sea', 'teal', 'dusk', 'plum', 'navy'];
+  const hashOf = t => { let n = 7; for (const c of String(t)) n = (n * 31 + c.codePointAt(0)) >>> 0; return n; };
+  const hueOf = code => HUES[hashOf(code) % HUES.length];
+  const setHue = hue => { const d = document.documentElement; if (hue) d.dataset.hue = hue; else delete d.dataset.hue; };
+  // 사람마다 고유한 색 동그라미 (한 여행 안에서는 들어온 순서대로라 겹치지 않음)
+  let people = [];
+  const setPeople = names => { people = names; };
+  const toneOf = name => { const i = people.indexOf(name); return (i >= 0 ? i : hashOf(name)) % 8; };
+  const avatar = name => h('span', { class: 'pv p' + toneOf(name), 'aria-hidden': 'true', text: Array.from((name || '?').trim())[0] || '?' });
+  // 불러오는 동안 보이는 뼈대. 금방 끝나면 아예 안 보이게 살짝 늦게 나타남
+  const skeleton = (rows = 3) => h('div', { class: 'skel', role: 'status', 'aria-label': '불러오는 중' }, Array.from({ length: rows }, () => h('i')));
+  // 자리가 바뀐 칸을 부드럽게 옮김: 배치는 한 번에 끝내고 화면 이동(translate)만 움직여서 버벅이지 않음
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const EASE = 'cubic-bezier(.2,.75,.2,1)';
+  function glide(els, change, ms = 300) {
+    if (calm.matches || !document.body.animate) { change(); return; }
+    const near = els.filter(el => { const b = el.getBoundingClientRect(); return b.bottom > -300 && b.top < innerHeight + 300; });
+    const from = near.map(el => el.getBoundingClientRect().top);
+    near.forEach(el => { if (el._glide) { el._glide.cancel(); el._glide = null; } });
+    change();
+    const to = near.map(el => (el.isConnected ? el.getBoundingClientRect().top : null));
+    near.forEach((el, i) => {
+      if (to[i] == null || Math.abs(from[i] - to[i]) < .5) return;
+      el._glide = el.animate([{ translate: `0 ${from[i] - to[i]}px` }, { translate: '0 0' }], { duration: ms, easing: EASE });
+    });
+  }
+  // 여행 기본 정보(이름·날짜·멤버)를 잠깐 기억: 탭을 옮길 때 화면을 비우지 않고 바로 그림. 무언가 저장하면 버림
+  const tripMemo = { key: '', data: '', epoch: 0 };
+  const memoKey = code => `${me ? me.id : ''}/${code}`;
+  const forgetTrip = () => { tripMemo.key = ''; tripMemo.data = ''; tripMemo.epoch++; };
+  ['updateEvent', 'deleteEvent', 'createEvent', 'joinEvent', 'renameMember', 'removeMember', 'leaveEvent', 'rotateCode', 'updateName', 'signOut', 'deleteAccount', 'agreeTerms'].forEach(k => {
+    const f = B[k]; if (typeof f !== 'function') return;
+    B[k] = (...a) => { forgetTrip(); const out = f.apply(B, a); if (out && out.then) out.then(forgetTrip, forgetTrip); return out; };
+  });
+  const recallTrip = code => (tripMemo.key === memoKey(code) && tripMemo.data ? JSON.parse(tripMemo.data) : null);
+  const keepTrip = (code, data, epoch) => { // 저장된 내용이 달라졌으면 true
+    if (epoch !== tripMemo.epoch) return false;
+    const next = JSON.stringify(data), changed = tripMemo.key === memoKey(code) && tripMemo.data !== next;
+    tripMemo.key = memoKey(code); tripMemo.data = next; return changed;
+  };
   // 날짜 위에 마우스를 올리거나(또는 키보드로 고르거나) 눌렀을 때 뜨는 작은 명단 상자
   const tip = (() => {
     let el = null, cur = null;
@@ -227,7 +268,7 @@
     return h('ul', { class: 'mchips', 'aria-label': label || '멤버 현황' }, list.map(m => h('li', {
       class: 'mchip' + (m.state ? ' ' + m.state : '') + (m.me ? ' me' : ''),
       title: m.title || null,
-    }, h('span', { class: 'mc-av', 'aria-hidden': 'true' }, m.icon || (m.state === 'ok' ? ic('check', 13) : Array.from((m.name || '?').trim())[0] || '?')),
+    }, h('span', { class: 'mc-av p' + toneOf(m.name || ''), 'aria-hidden': 'true' }, (m.state !== 'ok' && m.icon) || Array.from((m.name || '?').trim())[0] || '?', m.state === 'ok' ? h('i', {}, ic('check', 9)) : null),
       h('span', { class: 'mc-name', text: (m.name || '이름 없음') + (m.me ? ' (나)' : '') }),
       m.owner ? h('span', { class: 'mc-tag', text: '방장' }) : null,
       m.note ? h('span', { class: 'mc-note', text: m.note }) : null,
@@ -288,12 +329,12 @@
     setPage(
       h('section', { class: 'hero' },
         h('div', {},
-          h('h1', {}, '얘들아,', h('br'), '이제는 진짜 ', h('span', { class: 'q', text: '정해야해' })),
+          h('h1', {}, '얘들아,', h('br'), '이제는 진짜 정해야해'),
           h('p', { class: 'lead', text: '안 되는 날만 누르면 모두 되는 날을 찾아 줘요. 날짜가 정해지면 일정표와 준비물, 정산까지 같은 링크에서 이어서 써요.' }),
           h('div', { class: 'row' }, cta('lg'), me ? h('a', { class: 'btn lg', href: '#/' }, '내 여행 보기') : null),
           h('p', { class: 'hero-note', text: '무료 · 앱 설치 없이 링크로 시작' })),
         demoHost),
-      ...FEATURES.map(([k, t, d, alt]) => h('section', { class: 'feat' },
+      ...FEATURES.map(([k, t, d, alt], i) => h('section', { class: 'feat', 'data-hue': ['teal', 'sea', 'plum'][i] },
         h('div', { class: 'feat-t' }, h('h2', { text: t }), h('p', { text: d })),
         h('div', { class: 'feat-img' }, h('picture', {}, h('source', { media: '(max-width:640px)', srcset: `img/feat-${k}-m.jpg` }), h('img', { src: `img/feat-${k}.jpg`, alt, loading: 'lazy', width: '1440', height: '921' }))))),
       h('section', { class: 'faq' }, h('h2', { text: '자주 묻는 질문' }),
@@ -463,7 +504,7 @@
 
   // ───────── dashboard ─────────
   async function viewDashboard() {
-    const list = h('div', { class: 'empty', text: '불러오는 중…' });
+    const list = skeleton(3);
     setPage(
       h('div', { class: 'page-head' }, h('h1', { text: '내 여행' }),
         h('a', { class: 'btn primary', href: '#/new' }, ic('plus', 16), '새 여행')),
@@ -516,9 +557,10 @@
       const past = ev.confirmed_start && ev.confirmed_end < today;
       const dd = ev.confirmed_start ? gap(ev.confirmed_start) : null;
       const flag = dd == null ? sum.status : past ? '다녀왔어요' : dd > 0 ? `D-${dd}` : '여행 중';
-      const el = h('a', { class: 'trip-card' + (past ? ' past' : ''), href: '#/e/' + ev.code }, more,
-        h('div', { class: 'tc-flag' + (dd != null && !past ? ' on' : ''), text: flag }),
-        h('div', { class: 'tc-t', text: ev.title }),
+      const el = h('a', { class: 'trip-card' + (past ? ' past' : ''), href: '#/e/' + ev.code, 'data-hue': hueOf(ev.code) }, more,
+        h('div', { class: 'tc-top' },
+          h('div', { class: 'tc-flag' + (dd != null && !past ? ' on' : ''), text: flag }),
+          h('div', { class: 'tc-t', text: ev.title })),
         h('div', { class: 'tc-m', text: sum.label.replace(' · 날짜 미정', '') }),
         h('div', { class: 'tc-m', text: `멤버 ${ev.member_count || 1}명 · ${ev.is_owner ? '내가 방장' : '방장 ' + (ev.owner_name || '')}` }),
         nextLine(ev));
@@ -1364,7 +1406,7 @@
           D.HOLIDAYS[d] ? h('span', { class: 'holn', text: D.HOLIDAYS[d] }) : null,
           ids.length ? h('span', { class: 'cnt' }, h('b', { text: r.ok.length }), h('small', { text: `/${ids.length}` })) : null,
           r.maybe.length ? h('span', { class: 'mb', text: `애매 ${r.maybe.length}` }) : null);
-        if (ids.length) cell.style.background = `color-mix(in oklab, var(--ok) ${Math.round(ratio ** 4 * 44)}%, var(--surface))`;
+        if (ids.length) cell.style.background = ratio >= 1 ? 'var(--ok-fill)' : `color-mix(in oklab, var(--ok) ${Math.round(ratio ** 2 * 24)}%, var(--surface))`;
         if (blocked && ids.length) cell.style.backgroundImage = 'repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in oklab,var(--no) 22%,transparent) 6px 8px)';
         tip.bind(cell, () => tipContent(title, ids.length, [
           { k: 'ok', label: '가능', names: r.ok.map(displayName) },
@@ -1512,6 +1554,7 @@
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
     h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, switchAccount, modeAskKey, askModeSoon, memberChips,
+    skeleton, glide, setHue, hueOf, setPeople, avatar, recallTrip, keepTrip, forgetTrip, tripEpoch: () => tripMemo.epoch, EASE, calm,
     ic, me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 
@@ -1522,6 +1565,7 @@
     const path = (location.hash.replace(/^#/, '') || '/').split('?')[0];
     const parts = path.split('/').filter(Boolean);
     const [p0, p1, p2] = parts;
+    if (p0 !== 'e') { setHue(null); setPeople([]); }
     if (!p0) return me ? (me.agreed ? viewDashboard() : viewConsent()) : viewLanding();
     if (p0 === 'login') return viewLogin();
     if (p0 === 'signup') return viewSignup();

@@ -85,28 +85,42 @@
     const token = U.navToken();
     const stale = () => token !== U.navToken();
     const justCreated = sub === 'new';
-    setPage(h('div', { class: 'empty', text: '불러오는 중…' }));
-
-    let pv;
-    try { pv = await B.previewEvent(code); }
-    catch (e) { if (!stale()) setPage(h('div', { class: 'banner err', text: '여행을 불러오지 못했어요. 잠시 후 새로고침해 주세요.' })); return; }
-    if (stale()) return;
-    if (!pv) {
-      setPage(h('div', { class: 'panel', style: 'max-width:520px;margin:0 auto' },
-        h('h1', { text: '여행을 찾을 수 없어요' }),
-        h('p', { class: 'sub', text: '링크가 바뀌었거나 여행이 삭제됐어요. 방장한테 새 링크를 받아 주세요.' }),
-        h('a', { class: 'btn', href: '#/' }, '내 여행으로')));
-      return;
+    U.setHue(U.hueOf(code));
+    const fail = () => setPage(h('div', { class: 'banner err', text: '여행을 불러오지 못했어요. 잠시 후 새로고침해 주세요.' }));
+    let pv, ev, members;
+    const memo = justCreated ? null : U.recallTrip(code);
+    if (memo) {
+      [pv, ev, members] = memo;
+      const epoch = U.tripEpoch();
+      Promise.all([B.previewEvent(code), B.getEvent(code), B.listMembers(pv.id)]).then(([p, e, m]) => {
+        if (stale()) return;
+        if (!p || !p.is_member || !e) { U.forgetTrip(); U.route(); return; }
+        // 그사이 다른 사람이 바꾼 게 있으면 다시 그림 (글을 쓰는 중이면 다음에)
+        const busy = document.querySelector('.ask-wrap') || (document.activeElement && document.activeElement.matches('input, textarea, select'));
+        if (U.keepTrip(code, [p, e, m], epoch) && !busy) U.route();
+      }).catch(() => {});
+    } else {
+      setPage(h('div', { class: 'trip-top wait' }), U.skeleton(4));
+      const epoch = U.tripEpoch();
+      try { pv = await B.previewEvent(code); } catch (e) { if (!stale()) fail(); return; }
+      if (stale()) return;
+      if (!pv) {
+        U.setHue(null);
+        setPage(h('div', { class: 'panel', style: 'max-width:520px;margin:0 auto' },
+          h('h1', { text: '여행을 찾을 수 없어요' }),
+          h('p', { class: 'sub', text: '링크가 바뀌었거나 여행이 삭제됐어요. 방장한테 새 링크를 받아 주세요.' }),
+          h('a', { class: 'btn', href: '#/' }, '내 여행으로')));
+        return;
+      }
+      if (!pv.is_member) return joinPage(pv);
+      try { [ev, members] = await Promise.all([B.getEvent(code), B.listMembers(pv.id)]); } catch (e) { if (!stale()) fail(); return; }
+      if (stale()) return;
+      if (ev) U.keepTrip(code, [pv, ev, members], epoch);
     }
-    if (!pv.is_member) return joinPage(pv);
-
-    let ev, members;
-    try { [ev, members] = await Promise.all([B.getEvent(code), B.listMembers(pv.id)]); }
-    catch (e) { if (!stale()) setPage(h('div', { class: 'banner err', text: '여행을 불러오지 못했어요. 잠시 후 새로고침해 주세요.' })); return; }
-    if (stale()) return;
     if (!ev) { go('#/'); return; }
 
     const isOwner = ev.owner_id === me.id;
+    U.setPeople(members.map(m => m.display_name));
     // 여행지: 서버 업데이트(008) 전이면 dest_mode 칸이 없어서 기능 전체를 숨김
     const destOn = 'dest_mode' in ev;
     const askDest = destOn && ev.dest_mode === 'ask'; // "아직 안 정했어요"를 고른 여행만 여행지 탭이 보임
@@ -440,7 +454,7 @@
         h('div', { class: 'ov-head' }, h('h2', { text: title }), more), ...body);
       const grid = h('div', { class: 'ov no-date' });
       const guideHost = h('div');
-      const coverHost = h('div', {}, h('section', { class: 'panel cover loading', 'aria-busy': 'true' }, h('div', { class: 'empty', text: '불러오는 중…' })));
+      const coverHost = h('div', {}, h('section', { class: 'panel cover loading', 'aria-busy': 'true' }, U.skeleton(3)));
       mount(coverHost, guideHost, grid);
       async function load() {
         const safe = p => p.catch(() => null);
@@ -688,6 +702,8 @@
         }
         const bar = h('div', { class: 'cv-bar' + barCls, role: 'img', 'aria-label': ev.confirmed_start ? `${big}, 출발까지 ${Math.round(pct)}% 왔어요` : big },
           h('i', { style: `width:${pct}%` }), pct > 0 && pct < 100 && ev.confirmed_start ? h('span', { class: 'cv-plane', style: `left:${pct}%`, 'aria-hidden': 'true' }, ic('plane', 20)) : null);
+        // 이 여행을 처음 열었을 때 한 번만, 비행기가 지금 위치까지 날아감
+        try { const k = 'eb-fly-' + ev.id; if (ev.confirmed_start && !sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); bar.classList.add('fly'); } } catch {}
         // 진행 단계 (하나씩 끝날 때마다 완료 표시)
         const filled = days > 0 && [...Array(days).keys()].every(i => set.some(x => x.day_index === i));
         const nCheck = d.checks.length, nDone = d.checks.filter(r => r.done).length;
@@ -972,52 +988,50 @@
       const openThreads = new Set();
       const openRows = new Set(); // 휴대폰에서 탭해서 펼친 일정
       const touchUI = matchMedia('not ((hover: hover) and (pointer: fine))');
-      // 마우스로 접힌 일정 위에 올리면: 펼친 높이를 미리 재서 가운데에서 위아래로 늘리고,
-      // 위쪽 일정은 위로, 아래쪽 일정은 아래로 비켜서 가려지지 않게 함.
-      // 목록 위·아래 여백을 넘는 만큼은 목록 아래쪽을 늘려서 (아래 내용이 부드럽게 내려감) 제목·버튼을 덮지 않음
-      function hoverGrow(row) {
-        let leaveT = 0;
-        const list = () => row.parentNode;
-        const reset = () => { row.classList.remove('hov'); row.style.height = row.style.marginTop = row.style.marginBottom = ''; };
-        // 늘어나는 높이 G = 위로 up + 아래로 down + (여백이 모자란 만큼) extra.
-        // 위 일정은 up 만큼 위로, 아래 일정은 down 만큼 아래로 비켜 서고, extra 는 실제 레이아웃이 늘어나 아래 내용이 부드럽게 내려감
-        const grow = () => {
-          const l = list(), G = +row.dataset.h1 - +row.dataset.h0;
-          const lb = l.getBoundingClientRect();
+      // 접힌 일정 위에 마우스를 올리면 가운데에서 위아래로 펼쳐지고, 위 일정은 위로 아래 일정은 아래로 비켜 섬.
+      // 자리(배치)는 한 번에 바꾸고 화면에서만 미끄러지게 해서, 일정이 많아도 끊기지 않음.
+      const below = l => { // 이 목록보다 아래에 있는 것들 (목록이 길어지면 같이 밀림)
+        const out = [], y = l.getBoundingClientRect().bottom - 2;
+        for (let n = l; n && n !== root; n = n.parentElement) for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
+          if (s === dock || s === toast || s.hidden || s.classList.contains('day-map')) continue;
+          if (s.getBoundingClientRect().top >= y) out.push(s);
+        }
+        return out;
+      };
+      const rowsOf = l => [...l.children].filter(el => el.classList.contains('item'));
+      function clearHov(l) {
+        const cur = l._hov; l._hov = null; clearTimeout(l._hovT);
+        rowsOf(l).forEach(el => { el.style.transform = ''; });
+        if (cur) { cur.classList.remove('hov'); cur.style.marginTop = cur.style.marginBottom = ''; }
+      }
+      function setHov(l, row) {
+        if (!l.isConnected || l._hov === row || drag) return;
+        let grew = 0;
+        U.glide([...rowsOf(l), ...below(l)], () => {
+          clearHov(l);
+          if (!row) return;
+          const h0 = row.offsetHeight, lb = l.getBoundingClientRect();
           const prev = l.previousElementSibling, next = l.nextElementSibling;
-          const body = l.closest('.day-body'), head = prev || (body && body.previousElementSibling);
-          const roomUp = Math.max(0, lb.top - (head ? head.getBoundingClientRect().bottom : lb.top) - 4);
+          const body = l.closest('.day-body'), top = prev || (body && body.previousElementSibling);
+          const roomUp = Math.max(0, lb.top - (top ? top.getBoundingClientRect().bottom : lb.top) - 4);
           const roomDown = Math.max(0, (next ? next.getBoundingClientRect().top : lb.bottom) - lb.bottom - 4);
-          const up = Math.min(G / 2, roomUp), down = Math.min(G - up, roomDown);
-          row.style.height = row.dataset.h1 + 'px';
+          row.classList.add('hov'); l._hov = row;
+          grew = row.offsetHeight - h0;
+          const up = Math.min(grew / 2, roomUp), down = Math.min(grew - up, roomDown);
           row.style.marginTop = -up + 'px'; row.style.marginBottom = -down + 'px';
-          const all = [...l.children], me = all.indexOf(row);
-          all.forEach((el, k) => { if (el !== row && el.classList.contains('item')) el.style.transform = `translateY(${k < me ? -up : down}px)`; });
-        };
+          const all = rowsOf(l), at = all.indexOf(row);
+          all.forEach((el, k) => { if (el !== row) el.style.transform = `translateY(${k < at ? -up : down}px)`; });
+        });
+        if (row && grew > 1 && !U.calm.matches && row.animate) row.animate([{ clipPath: `inset(0 -40px ${grew}px -40px)` }, { clipPath: 'inset(-40px -40px -40px -40px)' }], { duration: 300, easing: U.EASE });
+      }
+      function hoverGrow(row) {
         row.addEventListener('mouseenter', () => {
+          const l = row.parentNode;
           if (touchUI.matches || !row.closest('.day-sec.dense') || row.querySelector('.item-form') || row.classList.contains('thread-open')) return;
-          clearTimeout(leaveT);
-          if (!row.classList.contains('hov')) {
-            const h0 = row.offsetHeight;
-            const c = row.cloneNode(true); c.classList.add('hov', 'measure');
-            c.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;width:${row.offsetWidth}px;height:auto;transform:none`;
-            list().append(c); const h1 = c.offsetHeight; c.remove();
-            row.dataset.h0 = h0; row.dataset.h1 = h1;
-            row.style.height = h0 + 'px'; row.classList.add('hov');
-            void row.offsetHeight; // 시작 높이를 확정한 뒤 늘림
-          }
-          grow();
+          clearTimeout(l._hovT); l._hovT = setTimeout(() => setHov(l, row), l._hov ? 40 : 70); // 스쳐 지나갈 때는 안 펼침
         });
-        const shrink = () => {
-          const l = list(); if (!l) return;
-          row.style.height = (+row.dataset.h0 || 0) + 'px'; row.style.marginTop = row.style.marginBottom = '0px';
-          [...l.children].forEach(el => { if (el !== row && el.classList.contains('item') && !l.querySelector(':scope > .item.hov:hover')) el.style.transform = ''; });
-        };
-        row.addEventListener('mouseleave', () => {
-          if (!row.classList.contains('hov')) return;
-          shrink(); leaveT = setTimeout(reset, 430);
-        });
-        row.addEventListener('click', e => { if (e.target.closest('button, select, a')) { clearTimeout(leaveT); shrink(); reset(); } }, true);
+        row.addEventListener('mouseleave', () => { const l = row.parentNode; if (!l) return; clearTimeout(l._hovT); l._hovT = setTimeout(() => setHov(l, null), 120); });
+        row.addEventListener('click', e => { const l = row.parentNode; if (l && l._hov && e.target.closest('button, select, a')) clearHov(l); }, true);
       }
       const collapsed = new Set();
       let segFormOpen = false, drag = null, skOpen = false;
@@ -1484,7 +1498,7 @@
           places.length >= 2 && pref.step !== 'skeleton' ? { icon: 'route', label: '하루 동선 길찾기', run: () => window.open(routeUrl(places.slice(0, 10)), '_blank', 'noopener') } : null,
           arr.length ? { icon: 'copy', label: '이 날 일정 복사', run: () => U.copyQuiet([i == null ? '아이디어 보관함' : dayLabel(i), ...arr.map(x => '· ' + [x.start_time ? x.start_time.slice(0, 5) : '', x.title].filter(Boolean).join(' '))].join('\n')) } : null,
         ]);
-        return h('section', { class: 'panel day-sec' + (arr.length ? ' dense' : '') + (arr.length >= 5 ? ' many' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
+        return h('section', { class: 'panel day-sec' + (arr.length ? ' dense' : '') + (arr.length >= 4 ? ' many' : '') + (i == null ? ' idea' : '') + (mapBox ? ' has-map' : '') + (isCollapsed ? ' collapsed' : '') + (active === key ? ' active' : ''), 'data-day-sec': key,
           onpointerdown: () => { if (active !== key) setActive(key); }, onfocusin: () => { if (active !== key) setActive(key); } },
           head,
           isCollapsed ? null : h('div', { class: 'day-body' }, main, mapBox));
@@ -1503,7 +1517,8 @@
           if (getSelection && String(getSelection()).length) return;
           if (row.closest('.day-sec.many') && touchUI.matches) {
             const on = !row.classList.contains('open');
-            row.classList.toggle('open', on); row.setAttribute('aria-expanded', String(on));
+            U.glide([...rowsOf(row.parentNode), ...below(row.parentNode)], () => row.classList.toggle('open', on), 260);
+            row.setAttribute('aria-expanded', String(on));
             if (on) openRows.add(x.id); else openRows.delete(x.id);
           }
           if (n && show) show(x.id, true);
@@ -1652,6 +1667,7 @@
       function startDrag(e, x, li, grip) {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
+        if (li.parentNode._hov) clearHov(li.parentNode); else clearTimeout(li.parentNode._hovT);
         const r = li.getBoundingClientRect();
         const ghost = li.cloneNode(true);
         ghost.classList.add('drag-ghost');
@@ -1673,10 +1689,15 @@
           const tday = target.dataset.day === 'idea' ? null : parseInt(target.dataset.day, 10);
           if (!canAddTo(tday)) { target.classList.add('drop-no'); return; }
           target.classList.add('drop-on');
+          if (performance.now() < (d.rest || 0)) return; // 자리가 바뀌는 동안은 잠깐 기다림 (떨림 방지)
           const sibs = [...target.children].filter(c => c.classList.contains('item') && c !== d.li);
           const before = sibs.find(c => { const b = c.getBoundingClientRect(); return d.cy < b.top + b.height / 2; });
-          if (before) { if (before.previousElementSibling !== d.ph) target.insertBefore(d.ph, before); }
-          else if (target.lastElementChild !== d.ph) target.append(d.ph);
+          const spot = before ? before.previousElementSibling !== d.ph : target.lastElementChild !== d.ph;
+          if (spot) {
+            const old = d.ph.parentNode, movers = [...new Set([...rowsOf(target), ...rowsOf(old)])].filter(c => c !== d.li);
+            U.glide(movers, () => { if (before) target.insertBefore(d.ph, before); else target.append(d.ph); }, 180);
+            d.rest = performance.now() + 190;
+          }
           d.list = target;
         };
         const tick = () => {
@@ -1695,7 +1716,12 @@
           grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', cancel);
           window.removeEventListener('keydown', esc, true);
           document.querySelectorAll('.items.drop-on, .items.drop-no').forEach(l => l.classList.remove('drop-on', 'drop-no'));
-          d.ghost.remove(); document.body.classList.remove('plan-dragging');
+          document.body.classList.remove('plan-dragging');
+          const g0 = d.ghost.getBoundingClientRect(), g1 = d.ph.getBoundingClientRect();
+          if (ok && !U.calm.matches && d.ghost.animate) {
+            d.ghost.animate([{ transform: d.ghost.style.transform || 'none', opacity: .95 }, { transform: `translate(${d.cx - d.sx + g1.left - g0.left}px, ${d.cy - d.sy + g1.top - g0.top}px)`, opacity: .95, offset: .8 }, { transform: `translate(${d.cx - d.sx + g1.left - g0.left}px, ${d.cy - d.sy + g1.top - g0.top}px)`, opacity: 0 }], { duration: 220, easing: U.EASE, fill: 'forwards' });
+            setTimeout(() => d.ghost.remove(), 230);
+          } else d.ghost.remove();
           const list = d.ph.parentNode;
           const prev = d.ph.previousElementSibling, next = d.ph.nextElementSibling;
           d.ph.remove(); d.li.classList.remove('dragging');
@@ -1904,7 +1930,7 @@
         lines.push('', `예상 비용 합계: ${won(confirmedItems().reduce((s, x) => s + (x.cost || 0), 0))}`, shareUrl(code));
         copyText(lines.join('\n'), copyBtn, copyFb);
       };
-      grid.replaceChildren(h('div', { class: 'empty', text: '일정표를 불러오는 중…' }));
+      grid.replaceChildren(U.skeleton(3));
       load();
     }
 
@@ -1975,7 +2001,7 @@
         }
         notify(); render(); basics.disabled = false;
       };
-      list.replaceChildren(h('div', { class: 'empty', text: '불러오는 중…' }));
+      list.replaceChildren(U.skeleton(3));
       load();
     }
 
@@ -2066,7 +2092,7 @@
             link ? h('a', { class: 'dest-link', href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, linkLabel(link), '에서 보기') : null,
             h('p', { class: 'hint dest-by' }, `${memberName(x.created_by)} 올림`, n ? ` · ${vs.map(v => memberName(v.user_id)).join(', ')} 투표` : '')),
           h('div', { class: 'dest-acts' }, vote,
-            isOwner && !chosen ? h('button', { class: 'btn small primary', type: 'button', onclick: () => setDest(x.name) }, '여기로 확정') : null,
+            isOwner && !chosen ? h('button', { class: 'btn small', type: 'button', onclick: () => setDest(x.name) }, '여기로 확정') : null,
             canDel ? h('button', { class: 'btn small ghost', type: 'button', 'aria-label': `${x.name} 후보 삭제`, onclick: rm }, ic('close', 16)) : null));
         ctxMenu(el, () => [
           { icon: 'like', label: mine ? '투표 취소' : '투표하기', run: () => vote.onclick() },
@@ -2094,7 +2120,7 @@
         } catch (ex) { err.textContent = '올리지 못했어요: ' + (ex.message || ''); err.hidden = false; }
         finally { add.disabled = false; nameIn.focus(); }
       });
-      list.replaceChildren(h('div', { class: 'empty', text: '불러오는 중…' }));
+      list.replaceChildren(U.skeleton(3));
       load();
     }
 
@@ -2123,7 +2149,7 @@
         summary.replaceChildren(...[
           h('div', { class: 'stats' }, h('span', {}, '총 지출 ', h('b', { text: won(total) })), h('span', {}, '기록 ', h('b', { text: rows.length + '건' }))),
           tx.length ? h('ul', { class: 'tx' }, tx.map(t => h('li', { class: t.from === me.id ? 'mine' : t.to === me.id ? 'tome' : '' },
-            h('b', { text: memberName(t.from) }), ic('right', 14), h('b', { text: memberName(t.to) }),
+            U.avatar(memberName(t.from)), h('b', { text: memberName(t.from) }), ic('right', 14), U.avatar(memberName(t.to)), h('b', { text: memberName(t.to) }),
             t.from === me.id ? h('span', { class: 'tx-tag', text: '내가 보낼 돈' }) : t.to === me.id ? h('span', { class: 'tx-tag', text: '내가 받을 돈' }) : null,
             h('span', { class: 'amt', text: won(t.amt) }))))
             : h('p', { class: 'hint', text: rows.length ? '주고받을 돈이 없어요.' : '쓴 돈을 적으면 누가 누구한테 보낼지 나와요.' }),
@@ -2198,7 +2224,7 @@
       syncForm = () => { const show = formOpen || !rows.length; f.hidden = !show; openBtn.hidden = show; };
       formBox.append(openBtn, f);
       syncForm();
-      list.replaceChildren(h('div', { class: 'empty', text: '불러오는 중…' }));
+      list.replaceChildren(U.skeleton(3));
       load();
     }
 
@@ -2234,7 +2260,7 @@
         const edit = mine ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { composeBox.replaceChildren(composer(r)); composeBox.scrollIntoView({ behavior: 'smooth' }); } }, '수정') : null;
         const art = h('article', { class: 'panel diary' },
           h('div', { class: 'panel-head' },
-            h('div', {}, h('div', { class: 'eyebrow', text: (r.entry_date ? D.long(r.entry_date) : '날짜 없음') + ' · ' + memberName(r.author_id) }),
+            h('div', {}, h('div', { class: 'eyebrow by' }, U.avatar(memberName(r.author_id)), h('b', { text: memberName(r.author_id) }), h('span', { text: r.entry_date ? D.long(r.entry_date) : '날짜 없음' })),
               r.title ? h('h3', { text: r.title }) : null),
             r.mood ? h('span', { class: 'badge mood-' + r.mood, text: MOODS[r.mood] }) : null),
           r.body ? h('p', { class: 'diary-body', text: r.body }) : null,
@@ -2323,7 +2349,7 @@
             h('button', { class: 'btn primary', type: 'button', onclick: () => { composeBox.replaceChildren(composer(null)); const t = composeBox.querySelector('textarea'); if (t) t.focus(); } }, '기록 쓰기'))));
       }
       closed();
-      list.replaceChildren(h('div', { class: 'empty', text: '불러오는 중…' }));
+      list.replaceChildren(U.skeleton(3));
       load();
     }
 
@@ -2344,7 +2370,7 @@
           if (!await ask({ title: `${m.display_name}님을 내보낼까요?`, body: '이 사람의 날짜 응답이 지워지고, 초대 링크로 다시 들어올 수 있어요.', ok: '내보내기' })) return;
           try { await B.removeMember(ev.id, m.user_id); notify(); U.route(); } catch { kick.textContent = '실패'; }
         };
-        const li = h('li', {}, h('span', { text: m.display_name + (m.user_id === me.id ? ' (나)' : '') }),
+        const li = h('li', {}, U.avatar(m.display_name), h('span', { text: m.display_name + (m.user_id === me.id ? ' (나)' : '') }),
           m.role === 'owner' ? h('span', { class: 'badge host', text: '방장' }) : null, kick);
         ctxMenu(li, () => [
           m.user_id === me.id ? { icon: 'edit', label: '내 이름 바꾸기', run: () => { myName.focus(); myName.select(); } } : null,
