@@ -7,10 +7,10 @@
   // 사람별 안 되는 날 (2027년 1월)
   const BUSY = { 0: [4, 5, 11, 22, 23], 1: [7, 8, 9, 14, 29], 2: [1, 2, 12, 19, 20, 26], 3: [3, 10, 18, 24, 30] };
   const SCENES = [
-    { key: 'dates', step: '날짜', title: '안 되는 날만 콕콕', body: '각자 안 되는 날만 누르면 다 같이 되는 날을 찾아 줘요. 방장이 확정하면 끝.' },
-    { key: 'plan', step: '일정표', title: '일정표를 같이 짜요', body: '일차별로 일정을 채우고, 지도 링크를 넣으면 옆에 지도가 떠요.' },
-    { key: 'money', step: '정산', title: '정산은 자동으로', body: '누가 얼마 냈는지만 적으면 누가 누구한테 얼마 보낼지 바로 나와요.' },
-    { key: 'diary', step: '다이어리', title: '추억은 다이어리에', body: '사진과 글로 여행을 남기고 멤버끼리 함께 봐요. 사진 속 위치 정보는 올릴 때 지워져요.' },
+    { key: 'dates', step: '날짜', title: '안 되는 날만 표시', body: '모두 되는 날을 찾아 순서대로 추천해요.' },
+    { key: 'plan', step: '일정표', title: '일정표 같이 짜기', body: '일차별로 적어 두고 지도 앱으로 바로 열어요.' },
+    { key: 'money', step: '정산', title: '정산은 자동으로', body: '누가 누구에게 얼마를 보낼지 계산해 줘요.' },
+    { key: 'diary', step: '다이어리', title: '사진과 글로 기록', body: '같이 간 멤버끼리만 볼 수 있어요.' },
   ];
   const DURATION = 9500;
 
@@ -29,11 +29,9 @@
     host.classList.add('demo-player');
     host.replaceChildren(
       h('div', { class: 'dp-top' },
-        h('span', { class: 'dp-badge', text: '예시 화면' }),
-        h('span', { class: 'dp-note', text: '실제 데이터가 아닌 사용 예시예요' }),
-        playBtn),
+        h('span', { class: 'dp-note', text: '예시 화면' }), playBtn),
       h('div', { class: 'dp-frame' },
-        h('div', { class: 'dp-bar' }, h('i'), h('i'), h('i'), h('span', { text: '제주도 여행 · 멤버 4명' })),
+        h('div', { class: 'dp-bar' }, h('b', { text: '제주도 여행' }), h('span', { text: '멤버 4명' })),
         stage),
       h('div', { class: 'dp-caption' }, capTitle, capBody),
       steps);
@@ -42,7 +40,7 @@
       steps.replaceChildren(...SCENES.map((s, i) => h('button', {
         type: 'button', role: 'tab', class: 'dp-step' + (i === idx ? ' on' : ''), 'aria-selected': String(i === idx),
         style: `--dur:${DURATION}ms`, onclick: () => { go(i, true); },
-      }, h('span', { class: 'dp-num', text: i + 1 }), h('span', { text: s.step }), h('i', { class: 'dp-fill' + (i === idx && playing ? ' run' : i < idx ? ' full' : '') }))));
+      }, h('span', { text: s.step }), h('i', { class: 'dp-fill' + (i === idx && playing ? ' run' : i < idx ? ' full' : '') }))));
       playBtn.textContent = playing ? '일시정지' : '재생';
       playBtn.setAttribute('aria-label', playing ? '예시 일시정지' : '예시 재생');
     }
@@ -107,12 +105,12 @@
         cal.append(cell);
       }
       cal.append(tipBox, cursor);
-      const who = h('div', { class: 'dp-who' }, PEOPLE.map((p, i) => stagger(h('span', { class: 'dp-av' }, h('i', { style: `background:${p.c}`, text: p.n[0] }), p.n, h('em', { text: '✓' })), i, 150, 220)));
+      const who = h('div', { class: 'dp-who' }, PEOPLE.map((p, i) => stagger(h('span', { class: 'dp-av' }, h('i', { style: `background:${p.c}`, text: p.n[0] }), p.n, h('em', {}, U.ic('check', 12))), i, 150, 220)));
       const rec = stagger(h('div', { class: 'dp-rec' },
         h('span', { class: 'rk', text: '1' }),
         h('div', {}, h('b', { text: '1/15(금) ~ 1/16(토) · 1박 2일' }), h('small', { text: '4명 모두 가능해요' })),
         h('span', { class: 'dp-pill', text: '전원 가능' })), 0, 6200);
-      const stamp = stagger(h('div', { class: 'dp-stamp dates', text: '날짜 확정!' }), 0, 7400);
+      const stamp = stagger(h('div', { class: 'dp-stamp dates', text: '날짜 확정' }), 0, 7400);
       const later = (ms, fn) => typeTimers.push(setTimeout(() => { if (alive) fn(); }, ms));
       if (reduce) { answered = PEOPLE.length; requestAnimationFrame(() => { paint(); showTip(15, false); }); }
       else {
@@ -143,7 +141,7 @@
           h('div', {}, h('div', { class: 'tt' }, h('span', { class: 'cat cat-' + it[1], text: it[2] }), h('b', { text: it[3] })),
             h('div', { class: 'pl' }, h('span', { text: it[4] }), [['kakao', '카카오맵'], ['naver', '네이버 지도'], ['google', '구글 지도']].map(([k, n]) => h('span', { class: 'mapchip mk-' + k }, h('i'), n)))),
           h('span', { class: 'cost', text: it[5] })), i, 900, 800)))), 0, 150),
-        stagger(h('div', { class: 'dp-route' }, h('span', { class: 'pin', text: '●' }), '하루 동선 보기 · 김포공항 → 제주시 → 성산일출봉 → 숙소'), 0, 4900));
+        stagger(h('div', { class: 'dp-route' }, U.ic('route', 15), '김포공항 → 제주시 → 성산일출봉 → 숙소'), 0, 4900));
     }
 
     // ── 장면 3: 정산
@@ -190,7 +188,7 @@
         if (!alive) return;
         stage.replaceChildren(RENDER[s.key]());
         stage.classList.toggle('static', reduce);
-        capTitle.textContent = `${idx + 1}. ${s.title}`;
+        capTitle.textContent = s.title;
         capBody.textContent = s.body;
         capTitle.parentElement.classList.remove('leaving');
       };

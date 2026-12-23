@@ -3,6 +3,7 @@
   const B = window.EB.backend;
   const D = window.EBDate;
   const app = document.getElementById('app');
+  const ic = window.EBIcon;
   const LABEL = { ok: '가능', maybe: '애매', no: '불가' };
   const GLYPH = { ok: '○', maybe: '△', no: '✕' };
   const RANK = { ok: 0, maybe: 1, no: 2 };
@@ -35,12 +36,12 @@
     if (installEvt) {
       slot.append(h('div', { class: 'install-card' },
         h('img', { src: 'img/icon-192.png', alt: '', width: '40', height: '40' }),
-        h('div', {}, h('b', { text: '홈 화면에 앱으로 추가하기' }), h('span', { class: 'hint', text: '앱처럼 바로 열고, 주소창 없이 넓게 써요.' })),
+        h('div', {}, h('b', { text: '홈 화면에 앱으로 추가하기' }), h('span', { class: 'hint', text: '주소창 없이 앱처럼 열려요.' })),
         h('button', { class: 'btn primary small', type: 'button', onclick: async () => { const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch {} drawInstall(slot); } }, '추가')));
     } else if (isIOS && !store.get('eb-ios-tip-off', false)) {
       slot.append(h('div', { class: 'install-card' },
         h('img', { src: 'img/icon-192.png', alt: '', width: '40', height: '40' }),
-        h('div', {}, h('b', { text: '아이폰 홈 화면에 추가하기' }), h('span', { class: 'hint', text: 'Safari 아래쪽 공유 버튼(□↑) → "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.' })),
+        h('div', {}, h('b', { text: '아이폰 홈 화면에 추가하기' }), h('span', { class: 'hint', text: 'Safari 아래쪽 공유 버튼을 누르고 "홈 화면에 추가"를 고르세요.' })),
         h('button', { class: 'btn ghost small', type: 'button', onclick: () => { store.set('eb-ios-tip-off', true); drawInstall(slot); } }, '닫기')));
     }
   }
@@ -107,11 +108,11 @@
     return { show, hide, bind, isOn: a => cur === a };
   })();
   // 명단 상자 내용: 제목, "가능 3/4명", 상태별 이름
-  function tipContent(title, total, groups) {
+  function tipContent(title, total, groups, allLabel = '전원 가능') {
     const okN = (groups.find(g => g.k === 'ok') || { names: [] }).names.length;
     const kids = [h('div', { class: 'tt-h', text: title })];
     if (!total) { kids.push(h('div', { class: 'tt-none', text: '아직 응답이 없어요' })); return kids; }
-    kids.push(h('div', { class: 'tt-n' + (okN === total ? ' all' : '') }, '가능', h('span', { class: 'tt-frac' }, h('b', { text: okN }), `/${total}명`), okN === total ? h('span', { class: 'tt-all', text: '전원 가능' }) : null));
+    kids.push(h('div', { class: 'tt-n' + (okN === total ? ' all' : '') }, '가능', h('span', { class: 'tt-frac' }, h('b', { text: okN }), `/${total}명`), okN === total ? h('span', { class: 'tt-all', text: allLabel }) : null));
     for (const g of groups) {
       if (!g.names.length) continue;
       kids.push(h('div', { class: 'tt-row ' + g.k }, h('span', { class: 'tt-k', text: g.label }), h('span', { class: 'tt-v', text: g.names.join(', ') })));
@@ -135,7 +136,7 @@
     closeCtx();
     const m = h('div', { class: 'ctx', role: 'menu' }, list.map(it => it === '-' ? h('div', { class: 'ctx-sep', role: 'separator' })
       : h('button', { type: 'button', role: 'menuitem', class: 'ctx-i' + (it.danger ? ' danger' : ''), disabled: !!it.disabled,
-        onclick: () => { closeCtx(); it.run(); } }, h('span', { class: 'ctx-ic', 'aria-hidden': 'true', text: it.icon || '' }), it.label)));
+        onclick: () => { closeCtx(); it.run(); } }, h('span', { class: 'ctx-ic', 'aria-hidden': 'true' }, ic.has(it.icon) ? ic(it.icon, 17) : it.icon || ''), it.label)));
     m.addEventListener('keydown', e => {
       const bs = [...m.querySelectorAll('button:not([disabled])')], i = bs.indexOf(document.activeElement);
       if (e.key === 'Escape') { e.preventDefault(); closeCtx(); }
@@ -203,7 +204,7 @@
   }
   function copyText(text, btn, fallbackEl) {
     const label = btn.textContent;
-    const done = () => { btn.textContent = '복사됨 ✓'; setTimeout(() => { btn.textContent = label; }, 1600); };
+    const done = () => { btn.textContent = '복사했어요'; setTimeout(() => { btn.textContent = label; }, 1600); };
     const fallback = () => { if (fallbackEl) { fallbackEl.hidden = false; fallbackEl.value = text; fallbackEl.select(); } };
     try { navigator.clipboard.writeText(text).then(done, fallback); } catch { fallback(); }
   }
@@ -226,7 +227,7 @@
     return h('ul', { class: 'mchips', 'aria-label': label || '멤버 현황' }, list.map(m => h('li', {
       class: 'mchip' + (m.state ? ' ' + m.state : '') + (m.me ? ' me' : ''),
       title: m.title || null,
-    }, h('span', { class: 'mc-av', 'aria-hidden': 'true', text: m.icon || (m.state === 'ok' ? '✓' : Array.from((m.name || '?').trim())[0] || '?') }),
+    }, h('span', { class: 'mc-av', 'aria-hidden': 'true' }, m.icon || (m.state === 'ok' ? ic('check', 13) : Array.from((m.name || '?').trim())[0] || '?')),
       h('span', { class: 'mc-name', text: (m.name || '이름 없음') + (m.me ? ' (나)' : '') }),
       m.owner ? h('span', { class: 'mc-tag', text: '방장' }) : null,
       m.note ? h('span', { class: 'mc-note', text: m.note }) : null,
@@ -258,39 +259,46 @@
     const nav = document.getElementById('nav');
     if (me) {
       nav.replaceChildren(
-        h('span', { class: 'who', text: me.name + '님' }),
-        h('a', { class: 'btn small ghost', href: '#/' }, '내 여행'),
-        h('a', { class: 'btn small ghost', href: '#/account' }, '내 정보'),
-        h('button', { class: 'btn small nav-out', type: 'button', onclick: signOut }, '로그아웃'));
+        h('a', { class: 'nav-a', href: '#/' }, '내 여행'),
+        h('a', { class: 'nav-me', href: '#/account', title: '내 정보', 'aria-label': `${me.name}님, 내 정보` },
+          h('span', { class: 'av', 'aria-hidden': 'true', text: Array.from((me.name || '?').trim())[0] || '?' }), h('span', { class: 'who', text: me.name })));
     } else {
       nav.replaceChildren(
-        h('a', { class: 'btn small ghost', href: '#/login' }, '로그인'),
-        h('a', { class: 'btn small primary', href: '#/signup' }, '회원가입'));
+        h('a', { class: 'nav-a', href: '#/login' }, '로그인'),
+        h('a', { class: 'btn small', href: '#/signup' }, '회원가입'));
     }
   }
 
   // ───────── landing ─────────
-  const USES = ['친구들과 여행 날짜 정하기', '대학 MT·동아리 모임 일정 잡기', '가족 여행 일정표 짜기', '회사 워크숍·회식 날짜 투표', '여행 경비 N빵 정산', '여행 사진 함께 모으기'];
+  const FEATURES = [
+    ['dates', '안 되는 날만 표시하면 돼요', '각자 달력에서 안 되는 날만 눌러요. 날짜마다 몇 명이 되는지 보이고, 모두 되는 날부터 순서대로 추천해요. 방장이 하나를 고르면 확정이에요.', '날짜 투표 화면'],
+    ['plan', '일정은 같이 짜고, 지도로 바로 열고', '일차별로 갈 곳을 적고 지도를 켜 두면 카카오맵, 네이버 지도, 구글 지도로 바로 열려요. 방장이 혼자 짜도 되고, 다 같이 후보를 올려 투표로 정해도 돼요.', '일정표 화면'],
+    ['money', '정산은 계산 없이', '누가 얼마를 냈는지만 적으면 누가 누구에게 얼마를 보내면 되는지 나와요. 결과를 복사해 단톡방에 붙여 넣으면 끝이에요.', '정산 화면'],
+  ];
+  const FAQ = [
+    ['친구들도 가입해야 하나요?', '네. 초대 링크를 열고 카카오나 구글로 로그인하면 바로 참여돼요. 이메일로 가입해도 돼요.'],
+    ['돈이 드나요?', '아니요. 모든 기능이 무료예요.'],
+    ['몇 명까지 함께 쓸 수 있나요?', '여행 하나에 100명까지 들어올 수 있어요. 친구 여행은 물론 MT나 워크숍 날짜를 정할 때도 써 보세요.'],
+    ['확정한 날짜를 나중에 바꿀 수 있나요?', '네. 방장이 여행 설정에서 바꿀 수 있어요. 적어 둔 일정은 지워지지 않아요.'],
+    ['올린 사진은 누가 볼 수 있나요?', '같은 여행의 멤버만 볼 수 있어요. 사진에 담긴 위치 정보는 올릴 때 지워져요.'],
+  ];
   function viewLanding() {
     const demoHost = h('div');
+    const cta = cls => h('a', { class: 'btn primary ' + cls, href: me ? '#/new' : '#/signup' }, '여행 만들기');
     setPage(
       h('section', { class: 'hero' },
         h('div', {},
-          h('div', { class: 'eyebrow', text: '여행·MT·모임 날짜 정하기부터 여행 일정표까지' }),
           h('h1', {}, '얘들아,', h('br'), '이제는 진짜 ', h('span', { class: 'q', text: '정해야해' })),
-          h('p', { class: 'lead', text: '초대 링크 하나로 친구들과 일정 잡기. 모두 되는 날을 찾아 날짜를 정하고, 여행 일정표·준비물·정산·사진 다이어리까지 함께 써요.' }),
-          h('div', { class: 'row' },
-            h('a', { class: 'btn primary', href: me ? '#/new' : '#/signup' }, '무료로 여행 만들기'),
-            h('a', { class: 'btn', href: me ? '#/' : '#/login' }, me ? '내 여행 보기' : '로그인'))),
+          h('p', { class: 'lead', text: '안 되는 날만 누르면 모두 되는 날을 찾아 줘요. 날짜가 정해지면 일정표와 준비물, 정산까지 같은 링크에서 이어서 써요.' }),
+          h('div', { class: 'row' }, cta('lg'), me ? h('a', { class: 'btn lg', href: '#/' }, '내 여행 보기') : null),
+          h('p', { class: 'hero-note', text: '무료 · 앱 설치 없이 링크로 시작' })),
         demoHost),
-      h('ol', { class: 'steps' },
-        h('li', {}, h('span', { class: 'n', text: 'STEP 1' }), h('b', { text: '여행 만들고 초대' }), h('span', { text: '날짜 투표, 날짜 확정, 날짜 미정 중에 고르고 초대 링크를 단톡방에 보내요.' })),
-        h('li', {}, h('span', { class: 'n', text: 'STEP 2' }), h('b', { text: '되는 날 자동 추천' }), h('span', { text: '각자 안 되는 날만 표시하면 모두 되는 날을 찾아 주고, 방장이 확정해요.' })),
-        h('li', {}, h('span', { class: 'n', text: 'STEP 3' }), h('b', { text: '함께 계획하고 기록' }), h('span', { text: '일차별 일정표와 지도, 준비물, 정산, 사진 다이어리를 멤버들과 같이 써요.' }))),
-      h('section', { class: 'uses' },
-        h('h2', { text: '이럴 때 써요' }),
-        h('ul', { class: 'uses-list' }, ...USES.map(t => h('li', { class: 'chip', text: t }))),
-        h('p', { class: 'hint', text: '가입과 이용은 무료예요. 앱 설치 없이 카카오톡 단톡방에 링크만 보내면 돼요.' })));
+      ...FEATURES.map(([k, t, d, alt]) => h('section', { class: 'feat' },
+        h('div', { class: 'feat-t' }, h('h2', { text: t }), h('p', { text: d })),
+        h('div', { class: 'feat-img' }, h('picture', {}, h('source', { media: '(max-width:640px)', srcset: `img/feat-${k}-m.jpg` }), h('img', { src: `img/feat-${k}.jpg`, alt, loading: 'lazy', width: '1440', height: '921' }))))),
+      h('section', { class: 'faq' }, h('h2', { text: '자주 묻는 질문' }),
+        h('div', { class: 'faq-list' }, FAQ.map(([q, a]) => h('details', {}, h('summary', {}, q, ic('down', 18)), h('p', { text: a }))))),
+      h('section', { class: 'last-cta' }, h('h2', { text: '이번 여행, 날짜부터 정해 볼까요?' }), cta('lg')));
     if (window.EBLanding) addCleanup(window.EBLanding.mount(demoHost));
   }
 
@@ -332,7 +340,7 @@
     const submit = h('button', { class: 'btn primary big', type: 'submit' }, '로그인');
     const form = h('form', { class: 'panel', novalidate: true },
       h('h1', { text: '로그인' }),
-      h('p', { class: 'hint', text: '로그인하면 받은 링크의 일정에 바로 표시할 수 있어요.' }),
+      h('p', { class: 'hint', text: '로그인하면 초대받은 여행이 바로 열려요.' }),
       ...googleButton('Google로 계속하기'),
       h('div', { class: 'divider', text: '또는 이메일로' }),
       h('label', { class: 'f' }, '이메일', email),
@@ -446,7 +454,7 @@
         setPage(h('div', { class: 'auth' }, h('div', { class: 'panel' },
           h('h1', { text: '비밀번호를 바꿨어요' }),
           h('p', { class: 'sub', text: '다음 로그인부터 새 비밀번호를 쓰면 돼요.' }),
-          h('a', { class: 'btn primary', href: '#/' }, '내 일정으로'))));
+          h('a', { class: 'btn primary', href: '#/' }, '내 여행으로'))));
       }
       catch (ex) { err.textContent = ex.message; err.hidden = false; submit.disabled = false; }
     });
@@ -455,25 +463,24 @@
 
   // ───────── dashboard ─────────
   async function viewDashboard() {
-    const list = h('div', { class: 'empty', text: '내 여행을 불러오는 중…' });
+    const list = h('div', { class: 'empty', text: '불러오는 중…' });
     setPage(
-      h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-end' },
-        h('div', {}, h('div', { class: 'eyebrow', text: '내 여행' }), h('h1', { text: `${me.name}님, 이번엔 어디 갈까요?` })),
-        h('a', { class: 'btn primary', href: '#/new' }, '+ 새 여행 만들기')),
+      h('div', { class: 'page-head' }, h('h1', { text: '내 여행' }),
+        h('a', { class: 'btn primary', href: '#/new' }, ic('plus', 16), '새 여행')),
       list,
       (() => { const slot = h('div', { class: 'install-slot' }); drawInstall(slot); return slot; })());
     let rows;
     try { rows = await B.myEvents(); }
     catch (e) { list.textContent = '여행 목록을 불러오지 못했어요. 새로고침해 주세요.'; return; }
     const tripMenu = ev => () => [
-      { icon: '↗', label: '열기', run: () => go('#/e/' + ev.code) },
-      { icon: '⧉', label: '새 탭에서 열기', run: () => window.open(location.pathname + '#/e/' + ev.code, '_blank', 'noopener') },
-      { icon: '🔗', label: '초대 링크 복사', run: () => navigator.clipboard && navigator.clipboard.writeText(shareUrl(ev.code)).catch(() => {}) },
+      { icon: 'open', label: '열기', run: () => go('#/e/' + ev.code) },
+      { icon: 'copy', label: '새 탭에서 열기', run: () => window.open(location.pathname + '#/e/' + ev.code, '_blank', 'noopener') },
+      { icon: 'link', label: '초대 링크 복사', run: () => navigator.clipboard && navigator.clipboard.writeText(shareUrl(ev.code)).catch(() => {}) },
       '-',
-      ev.is_owner ? { icon: '⚙', label: '여행 설정', run: () => go(`#/e/${ev.code}/people`) } : null,
+      ev.is_owner ? { icon: 'settings', label: '여행 설정', run: () => go(`#/e/${ev.code}/people`) } : null,
       '-',
       ev.is_owner
-        ? { icon: '🗑', label: '여행 삭제', danger: true, run: async () => {
+        ? { icon: 'trash', label: '여행 삭제', danger: true, run: async () => {
             if (!await ask({ title: `'${ev.title}' 여행을 삭제할까요?`, body: '일정표, 정산, 다이어리 글과 사진까지 전부 지워지고 되돌릴 수 없어요.', ok: '여행 삭제' })) return;
             try {
               const entries = await B.list('diary_entries', ev.id).catch(() => []);
@@ -482,7 +489,7 @@
             } catch (e) { await ask({ title: '삭제하지 못했어요', body: e.message || '', ok: '확인', cancel: '닫기', danger: false }); }
             route();
           } }
-        : { icon: '↩', label: '여행에서 나가기', danger: true, run: async () => {
+        : { icon: 'exit', label: '여행에서 나가기', danger: true, run: async () => {
             if (!await ask({ title: `'${ev.title}'에서 나갈까요?`, body: '내 날짜 응답은 지워지고, 다시 들어오려면 초대 링크가 있어야 해요.', ok: '나가기' })) return;
             try { await B.leaveEvent(ev.id); } catch {}
             route();
@@ -490,50 +497,50 @@
     ];
     // 카드마다 "다음에 할 일" 한 줄: 처음 쓰는 사람도 어디를 눌러야 할지 알게
     const nextLine = ev => {
-      const m = ev.member_count || 1, r = ev.response_count || 0;
+      const m = ev.member_count || 1, r = Math.min(ev.response_count || 0, m);
       const poll = ev.date_mode === 'poll' && ev.start_date && !ev.confirmed_start;
       let t = null;
-      if (ev.is_owner && m <= 1) t = '다음: 친구 초대하기';
-      else if (poll && ev.is_owner) t = `날짜 응답 ${Math.min(r, m)}/${m}명 · 다음: 날짜 확정`;
-      else if (poll) t = `날짜 응답 ${Math.min(r, m)}/${m}명 · 내 날짜를 표시해 주세요`;
-      return t ? h('div', { class: 'm next', text: t }) : null;
+      if (ev.is_owner && m <= 1) t = '친구를 초대해 주세요';
+      else if (poll) t = ev.is_owner ? (r >= m ? '모두 응답했어요. 날짜를 확정해 주세요' : `${m}명 중 ${r}명이 날짜를 표시했어요`) : '되는 날을 표시해 주세요';
+      return t ? h('div', { class: 'tc-next', text: t }) : null;
     };
+    const today = D.today();
+    const gap = d => Math.round((D.parse(d) - D.parse(today)) / 864e5);
     const card = ev => {
       const sum = D.tripSummary(ev);
       const menu = tripMenu(ev);
       const more = h('button', { type: 'button', class: 'card-more', 'aria-label': `${ev.title} 메뉴`, title: '메뉴', onclick: e => {
         e.preventDefault(); e.stopPropagation();
         const r = more.getBoundingClientRect(); openCtx(r.right - 180, r.bottom + 4, menu);
-      } }, '⋯');
-      const el = h('a', { class: 'card', href: '#/e/' + ev.code }, more,
-        h('div', { class: 'badges' },
-          ev.is_owner ? h('span', { class: 'badge host', text: '방장' }) : h('span', { class: 'badge', text: '참여' }),
-          h('span', { class: 'badge ' + (sum.status === '확정' ? 'ok' : ''), text: sum.status })),
-        h('div', { class: 't', text: ev.title }),
-        h('div', { class: 'm', text: sum.label }),
-        h('div', { class: 'm', text: `멤버 ${ev.member_count || 1}명${ev.is_owner ? '' : ' · 방장 ' + (ev.owner_name || '')}` }),
+      } }, ic('more', 18));
+      const past = ev.confirmed_start && ev.confirmed_end < today;
+      const dd = ev.confirmed_start ? gap(ev.confirmed_start) : null;
+      const flag = dd == null ? sum.status : past ? '다녀왔어요' : dd > 0 ? `D-${dd}` : '여행 중';
+      const el = h('a', { class: 'trip-card' + (past ? ' past' : ''), href: '#/e/' + ev.code }, more,
+        h('div', { class: 'tc-flag' + (dd != null && !past ? ' on' : ''), text: flag }),
+        h('div', { class: 'tc-t', text: ev.title }),
+        h('div', { class: 'tc-m', text: sum.label.replace(' · 날짜 미정', '') }),
+        h('div', { class: 'tc-m', text: `멤버 ${ev.member_count || 1}명 · ${ev.is_owner ? '내가 방장' : '방장 ' + (ev.owner_name || '')}` }),
         nextLine(ev));
       ctxMenu(el, menu);
       return el;
     };
-    const owned = rows.filter(r => r.is_owner), joined = rows.filter(r => !r.is_owner);
-    const section = (title, items, empty) => h('section', { class: 'panel' },
-      h('h2', { text: title }),
-      items.length ? h('div', { class: 'cards' }, items.map(card)) : h('div', { class: 'empty' }, empty));
+    const section = (title, items) => items.length ? h('section', { class: 'trip-sec' }, h('h2', {}, title, h('small', { text: String(items.length) })), h('div', { class: 'cards' }, items.map(card))) : null;
     if (!rows.length) { // 처음 온 사람: 뭘 하면 되는지 바로 보이게
       list.replaceWith(h('section', { class: 'panel first-run' },
-        h('h2', { text: '처음이세요? 이렇게 시작해요' }),
+        h('h2', { text: '아직 여행이 없어요' }),
         h('ol', { class: 'fr-steps' },
-          h('li', {}, h('b', { text: '여행 만들기' }), h('span', { text: '이름과 후보 기간만 정하면 초대 링크가 생겨요.' })),
-          h('li', {}, h('b', { text: '단톡방에 링크 올리기' }), h('span', { text: '친구들이 각자 안 되는 날만 표시해요.' })),
-          h('li', {}, h('b', { text: '추천 날짜로 확정' }), h('span', { text: '그다음 일정표·준비물·정산을 같이 써요.' }))),
-        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/new' }, '첫 여행 만들기')),
-        h('p', { class: 'hint', text: '친구한테 초대 링크를 받았다면, 그 링크를 다시 눌러 주세요. 여기 "초대받은 여행"에 들어와요.' })));
+          h('li', {}, h('b', { text: '여행 만들기' }), h('span', { text: '이름과 후보 기간을 정해요.' })),
+          h('li', {}, h('b', { text: '초대 링크 보내기' }), h('span', { text: '친구들이 각자 안 되는 날을 표시해요.' })),
+          h('li', {}, h('b', { text: '날짜 확정하기' }), h('span', { text: '모두 되는 날 중에 고르면 일정표가 열려요.' }))),
+        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/new' }, '여행 만들기')),
+        h('p', { class: 'hint', text: '초대받았다면 받은 링크를 다시 눌러 주세요.' })));
       return;
     }
-    list.replaceWith(
-      section('내가 만든 여행', owned, ['아직 만든 여행이 없어요. ', h('a', { href: '#/new' }, '첫 여행 만들기')]),
-      section('초대받은 여행', joined, '초대 링크로 들어간 여행이 여기 모여요.'));
+    const planning = rows.filter(r => !r.confirmed_start);
+    const upcoming = rows.filter(r => r.confirmed_start && r.confirmed_end >= today).sort((a, b) => a.confirmed_start.localeCompare(b.confirmed_start));
+    const past = rows.filter(r => r.confirmed_start && r.confirmed_end < today).sort((a, b) => b.confirmed_start.localeCompare(a.confirmed_start));
+    list.replaceWith(...[section('다가오는 여행', upcoming), section('날짜 정하는 중', planning), section('지난 여행', past)].filter(Boolean));
   }
 
   // ───────── new trip ─────────
@@ -544,22 +551,22 @@
     const today = D.today();
     let mode = 'poll', nights = 1, days = 2;
     const title = h('input', { type: 'text', id: 'nw-title', maxlength: '60', placeholder: '예: 1월 팀 엠티, 제주도 3박 4일' });
-    const desc = h('textarea', { id: 'nw-desc', rows: '2', maxlength: '500', placeholder: '여행 소개, 예산, 공지 등 (선택)' });
+    const desc = h('textarea', { id: 'nw-desc', rows: '2', maxlength: '500', placeholder: '예산이나 공지를 적어 두세요' });
     const pStart = h('input', { type: 'date', id: 'nw-start', value: nmStart });
     const pEnd = h('input', { type: 'date', id: 'nw-end', value: nmEnd });
     const fStart = h('input', { type: 'date', id: 'nw-fstart', value: D.addDays(today, 14) });
     const fEnd = h('input', { type: 'date', id: 'nw-fend', value: D.addDays(today, 15) });
     const nDays = h('input', { type: 'number', id: 'nw-days', min: '1', max: '60', value: '2', inputmode: 'numeric', style: 'max-width:110px' });
     const err = h('p', { class: 'err-text', hidden: true });
-    const submit = h('button', { class: 'btn primary big', type: 'submit' }, '여행 만들고 초대 링크 받기');
+    const submit = h('button', { class: 'btn primary big', type: 'submit' }, '여행 만들기');
     const datesFirst = h('input', { type: 'checkbox', id: 'nw-dfirst', checked: true });
     const dfRow = h('label', { class: 'check df-row' }, datesFirst,
-      h('span', {}, h('b', { text: '날짜부터 정하기 ' }), h('span', { class: 'hint', text: '날짜가 확정될 때까지 일정표·준비물·정산·다이어리를 잠가서, 멤버들이 날짜부터 하게 해요. 나중에 설정에서 바꿀 수 있어요.' })));
+      h('span', {}, h('b', { text: '날짜부터 정하기 ' }), h('span', { class: 'hint', text: '날짜를 확정하면 일정표·준비물·정산이 열려요.' })));
 
     const modes = [
-      ['poll', '날짜 투표로 정하기', '후보 기간을 정하면 멤버들이 안 되는 날을 표시하고, 모두 되는 날을 추천해요.'],
-      ['fixed', '날짜가 이미 정해졌어요', '날짜가 정해졌으면 바로 넣고 일정표부터 짜요.'],
-      ['undecided', '날짜는 미정, 계획부터', '며칠짜리인지만 정하고 계획부터 짜요. 날짜는 나중에 정해도 돼요.'],
+      ['poll', '투표로 정할래요', '멤버들이 안 되는 날을 표시하면 모두 되는 날을 추천해요.'],
+      ['fixed', '날짜가 이미 정해졌어요', '날짜를 넣고 바로 일정표부터 짜요.'],
+      ['undecided', '날짜는 나중에 정할래요', '며칠짜리인지만 정하고 일정부터 짜요.'],
     ];
     const modeBox = h('div', { class: 'mode-pick', role: 'radiogroup', 'aria-label': '날짜 정하는 방식' });
     const lenSeg = h('div', { class: 'lens', role: 'group', 'aria-label': '여행 길이' });
@@ -577,25 +584,24 @@
       dfRow.hidden = mode === 'fixed';
     }
     secPoll.append(
-      h('span', { class: 'eyebrow', text: '후보 기간 (이 안에서 날짜를 골라요)' }),
+      h('span', { class: 'lbl', text: '후보 기간' }),
       h('div', { class: 'grid2' }, h('label', { class: 'f' }, '시작일', pStart), h('label', { class: 'f' }, '종료일', pEnd)),
       h('div', { class: 'row' }, preset('다음 달', nmStart, nmEnd), preset('앞으로 2주', today, D.addDays(today, 13)), preset('앞으로 4주', today, D.addDays(today, 27))),
-      h('span', { class: 'eyebrow', text: '여행 길이 (추천 기준)' }), lenSeg);
+      h('span', { class: 'lbl', text: '여행 길이' }), lenSeg);
     secFixed.append(
-      h('span', { class: 'eyebrow', text: '여행 날짜' }),
+      h('span', { class: 'lbl', text: '여행 날짜' }),
       h('div', { class: 'grid2' }, h('label', { class: 'f' }, '출발일', fStart), h('label', { class: 'f' }, '마지막 날', fEnd)));
     secUnd.append(
-      h('span', { class: 'eyebrow', text: '며칠짜리 여행인가요?' }),
+      h('span', { class: 'lbl', text: '여행 길이' }),
       h('div', { class: 'row' }, h('label', { class: 'f', style: 'grid-auto-flow:column;align-items:center;gap:8px' }, nDays, '일'),
-        h('span', { class: 'hint', text: '예: 1박 2일이면 2일. 나중에 바꿀 수 있어요.' })));
+        h('span', { class: 'hint', text: '1박 2일이면 2일' })));
     draw();
 
     const form = h('form', { class: 'panel', novalidate: true, style: 'max-width:680px;width:100%;margin:0 auto' },
-      h('div', {}, h('div', { class: 'eyebrow', text: '방장' }), h('h1', { text: '새 여행 만들기' }),
-        h('p', { class: 'sub', text: '만들면 초대 링크가 생겨요.' })),
+      h('h1', { text: '새 여행 만들기' }),
       h('label', { class: 'f' }, '여행 이름', title),
       h('label', { class: 'f' }, '소개 (선택)', desc),
-      h('div', { class: 'ctrls' }, h('span', { class: 'eyebrow', text: '날짜는 어떻게 정할까요?' }), modeBox),
+      h('div', { class: 'ctrls' }, h('span', { class: 'lbl', text: '날짜' }), modeBox),
       secPoll, secFixed, secUnd, dfRow,
       err, submit);
     form.addEventListener('submit', async e => {
@@ -667,13 +673,12 @@
       me = null; renderNav(); go('#/');
     };
     const form = h('form', { class: 'panel cs', novalidate: true },
-      h('div', { class: 'eyebrow', text: '처음 한 번만' }),
       h('h1', { text: '시작하기 전에 확인해 주세요' }),
       h('p', { class: 'sub', text: '서비스를 쓰려면 아래 내용에 동의해야 해요.' }),
       h('label', { class: 'check cs-all' }, all, h('b', { text: '모두 동의' })),
       h('div', { class: 'cs-list' }, items.map(x => x.el)),
       summary,
-      h('p', { class: 'hint', text: '동의하지 않을 수 있지만, 그러면 회원가입과 서비스 이용이 어려워요.' }),
+      h('p', { class: 'hint', text: '동의하지 않으면 회원가입과 서비스 이용이 어려워요.' }),
       err, ok, no);
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (ok.disabled) return;
@@ -721,12 +726,12 @@
         me = null; store.del(window.EB.RETURN_KEY); renderNav();
         setPage(h('div', { class: 'auth' }, h('div', { class: 'panel' },
           h('h1', { text: '탈퇴가 완료됐어요' }),
-          h('p', { class: 'sub', text: '탈퇴했어요. 계정과 데이터를 모두 지웠어요.' }),
+          h('p', { class: 'sub', text: '계정과 데이터를 모두 지웠어요.' }),
           h('a', { class: 'btn', href: '#/' }, '처음으로'))));
       } catch (ex) { delErr.textContent = ex.message || '탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.'; delErr.hidden = false; delBtn.disabled = false; delBtn.textContent = '회원 탈퇴'; }
     });
     setPage(h('div', { style: 'max-width:640px;width:100%;margin:0 auto;display:grid;gap:20px' },
-      h('div', {}, h('div', { class: 'eyebrow', text: '내 정보' }), h('h1', { text: '계정 관리' })),
+      h('h1', { text: '내 정보' }),
       h('section', { class: 'panel' },
         h('h2', { text: '프로필' }),
         h('div', { class: 'kv' }, h('span', { text: '이메일' }), h('b', { text: me.email || '-' })),
@@ -756,7 +761,7 @@
       put(h('div', { class: 'panel', style: 'max-width:520px;margin:0 auto' },
         h('h1', { text: '일정을 찾을 수 없어요' }),
         h('p', { class: 'sub', text: '링크가 잘못됐거나 방장이 일정을 삭제했어요.' }),
-        h('a', { class: 'btn', href: '#/' }, '내 일정으로')));
+        h('a', { class: 'btn', href: '#/' }, '내 여행으로')));
       return;
     }
 
@@ -783,6 +788,10 @@
       return n || (id === myKey() ? me.name : '이름 없음');
     }
     const isMine = id => id === myKey();
+    // 아직 응답 안 한 멤버가 있으면 "전원 가능"이라고 하지 않음 (응답한 사람 기준이라고 알려 줌)
+    const waiting = () => { const a = new Set(Object.values(S.entries).map(e => e.user_id).filter(Boolean)); return (host.members || []).filter(m => !a.has(m.user_id)).length; };
+    const allText = n => (waiting() ? `응답한 ${n}명 가능` : '전원 가능');
+    const allPill = n => h('span', { class: 'pill ' + (waiting() ? 'some' : 'all'), text: allText(n) });
     function respondents() {
       return Object.keys(S.entries).sort((a, b) => isMine(a) ? -1 : isMine(b) ? 1 : displayName(a).localeCompare(displayName(b), 'ko'));
     }
@@ -812,11 +821,11 @@
     const lenSeg = h('div', { class: 'lens', role: 'group', 'aria-label': '일정 길이' });
     const dowSel = h('div', { class: 'dows', role: 'group', 'aria-label': '출발 요일' });
     const recBox = h('div');
-    const copyBtn = h('button', { class: 'btn small', type: 'button' }, '결과 텍스트 복사');
+    const copyBtn = h('button', { class: 'btn small', type: 'button' }, '결과 복사');
     const copyFallback = h('textarea', { class: 'copybox', readonly: true, hidden: true, 'aria-label': '복사할 결과' });
     const heatCal = h('div', { class: 'heat', style: 'display:grid;gap:16px' });
     const dayDetail = h('div', { class: 'detail', hidden: true });
-    const heatHint = h('span', { class: 'eyebrow' });
+    const heatHint = h('span', { class: 'hint' });
     const copyRow = h('div', { class: 'row', style: 'justify-content:flex-end' }, copyBtn);
     const mxBox = h('div');
 
@@ -833,7 +842,7 @@
     const condSum = h('span', { class: 'cond-sum' });
     const resExtra = h('div', { style: 'display:grid;gap:16px' });
     const mxPanel = h('section', { class: 'panel', 'aria-labelledby': 'h-mx' },
-      h('div', { class: 'panel-head' }, h('h2', { id: 'h-mx', text: '한눈에 보기' }),
+      h('div', { class: 'panel-head' }, h('h2', { id: 'h-mx', text: '멤버별 응답' }),
         h('span', { class: 'legend' }, h('span', { text: '○ 가능' }), h('span', { text: '△ 애매' }), h('span', { text: '✕ 불가' }))),
       mxBox);
     // 한 번 정하면 잘 안 바꾸는 것(입력 대상·입력 방식·표시 이름)은 "입력 설정"에 접어 둠
@@ -857,7 +866,7 @@
       closedBanner,
       h('div', { class: 'cols' },
         h('section', { class: 'panel', 'aria-labelledby': 'h-mine' },
-          h('div', { class: 'panel-head' }, h('h2', { id: 'h-mine', text: '내 일정 표시하기' }), h('span', { class: 'row', style: 'gap:8px' }, editingTag, saveState)),
+          h('div', { class: 'panel-head' }, h('h2', { id: 'h-mine', text: '내 일정' }), h('span', { class: 'row', style: 'gap:8px' }, editingTag, saveState)),
           h('div', { class: 'ctrls' }, brushes, modeHint),
           editCal,
           h('div', { class: 'row' }, qWeekend, qWeekday, qHoliday, qClear),
@@ -865,7 +874,7 @@
           setBox,
           moreBox,
           h('div', { class: 'row', style: 'justify-content:space-between' },
-            h('span', { class: 'hint', text: '누르면 바로 저장돼요.' }), delBtn)),
+            h('span'), delBtn)),
         h('section', { class: 'panel', 'aria-labelledby': 'h-res' },
           h('div', { class: 'panel-head' }, h('h2', { id: 'h-res', text: '추천 날짜' }), respCount),
           recBox,
@@ -877,17 +886,15 @@
         h('div', { class: 'ctrls', style: 'margin-top:10px' },
           h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '일정 길이' }), lenSeg),
           h('div', { style: 'display:grid;gap:6px' }, h('span', { class: 'eyebrow', text: '출발 요일' }), dowSel),
-          h('p', { class: 'hint' }, '맨 아래 "한눈에 보기"에서 ', h('b', { text: '필수' }), '로 체크한 사람이 못 오는 날짜는 추천에서 뒤로 밀려요.'))),
+          h('p', { class: 'hint' }, '맨 아래 "멤버별 응답"에서 ', h('b', { text: '필수' }), '로 체크한 사람이 못 오는 날짜는 추천에서 뒤로 밀려요.'))),
       copyRow,
       copyFallback,
       h('div', { style: 'display:grid;gap:10px' },
-        heatHint,
+        h('div', {}, h('h3', { text: '날짜별 가능 인원' }), heatHint),
         heatCal,
         h('div', { class: 'legend' },
-          h('span', {}, h('i', { class: 'grad' }), '가능 인원 비율'),
-          h('span', {}, h('i', { class: 'hatch' }), '필수 인원 불가'),
-          h('span', {}, h('i', { class: 'sw ok', style: 'width:10px;height:4px' }), '가능'),
-          h('span', {}, h('i', { class: 'sw maybe', style: 'width:10px;height:4px' }), '애매')),
+          h('span', {}, h('i', { class: 'grad' }), '진할수록 많이 가능'),
+          h('span', {}, h('i', { class: 'hatch' }), '필수 인원 불가')),
         dayDetail));
 
     // ── header & owner controls
@@ -917,13 +924,12 @@
       ids.filter(id => S.entries[id].user_id == null && id !== 'local-me')
         .forEach(id => list.push({ name: S.entries[id].display_name, state: 'ok', note: '대신 입력', title: '멤버가 대신 입력한 사람' }));
       const box = h('div', { class: 'dbar-who' },
-        h('div', { class: 'dbar-who-line' }, notYet.length ? `아직 ${notYet.length}명` : '모두 응답했어요'),
         memberChips(list, '날짜 응답 현황'));
       const others = mem.filter(m => m.user_id !== me.id && !answered.has(m.user_id)).map(m => m.display_name);
       if (isOwner() && others.length && !S.ev.closed) {
-        const nb = h('button', { class: 'btn small ghost', type: 'button', title: '아직 안 한 사람 이름을 넣은 메시지를 복사해요' }, '아직인 사람 콕 찌르기');
+        const nb = h('button', { class: 'btn small ghost', type: 'button', title: '아직 표시 안 한 사람 이름을 넣은 메시지를 복사해요' }, '재촉 메시지 복사');
         const fb = h('input', { type: 'text', readonly: true, hidden: true, 'aria-label': '보낼 메시지' });
-        nb.onclick = () => copyText(`[${S.ev.title}] ${others.join(', ')} 아직 날짜 표시 안 했어! 안 되는 날만 눌러 줘 🙏\n${shareUrl(code)}`, nb, fb);
+        nb.onclick = () => copyText(`[${S.ev.title}] ${others.join(', ')} 아직 날짜 표시 안 했어! 안 되는 날만 눌러 줘\n${shareUrl(code)}`, nb, fb);
         box.append(h('div', { class: 'row', style: 'gap:6px' }, nb), fb);
       }
       return box;
@@ -937,32 +943,25 @@
       const notYet = mem.filter(m => !answered.has(m.user_id)).map(m => m.display_name);
       const pct = total ? Math.round(done / total * 100) : 0;
       barCount.replaceChildren(
-        h('div', { class: 'eyebrow', text: '응답' }),
-        h('div', { class: 'dbar-num' }, h('b', { text: done }), total ? h('span', { text: ` / ${total}명` }) : '명'),
+        h('div', { class: 'dbar-num' }, total ? `${total}명 중 ` : '', h('b', { text: done + '명' }), ' 응답'),
         h('div', { class: 'dbar-meter', role: 'img', 'aria-label': `${total}명 중 ${done}명 응답` }, h('i', { style: `width:${pct}%` })),
         mem.length ? whoBox(answered, notYet, ids) : h('div', { class: 'dbar-who' }, !total ? '아직 아무도 응답하지 않았어요' : '모두 응답했어요'));
       barBest.replaceChildren();
       barBest.hidden = !!S.ev.confirmed_start; // 확정된 날짜는 위 안내 줄에 이미 나옴
       if (S.ev.confirmed_start) return;
       if (isOwner() && mem.length && mem.length <= 1) {
-        const cp = h('button', { class: 'btn small primary', type: 'button' }, '초대 링크 복사');
-        const fb = h('input', { type: 'text', readonly: true, hidden: true, 'aria-label': '초대 링크' });
-        cp.onclick = () => copyText(`[${S.ev.title}] 날짜랑 일정 여기서 같이 정하자\n${shareUrl(code)}`, cp, fb);
-        barBest.append(...[h('div', { class: 'eyebrow', text: '먼저 할 일' }),
-          h('div', { class: 'dbar-step' }, h('b', { text: '친구들을 초대해 주세요. ' }), justCreated ? '위의 초대 링크를 단톡방에 올리면 각자 되는 날을 표시해요.' : '단톡방에 링크를 올리면 각자 되는 날을 표시해요.'),
-          justCreated ? null : cp, fb].filter(Boolean));
+        barBest.append(h('div', { class: 'dbar-step' }, h('b', { text: '친구들을 초대해 주세요. ' }), '위의 초대 링크를 단톡방에 올리면 각자 되는 날을 표시해요.'));
         return;
       }
       if (!ids.length || !top) {
-        barBest.append(h('div', { class: 'eyebrow', text: '이렇게 정해요' }),
-          h('div', { class: 'dbar-step', text: readOnly() ? '응답을 마감했어요.' : '각자 달력에서 안 되는 날만 누르면, 다 같이 되는 날을 바로 추천해 드려요.' }));
+        barBest.append(h('div', { class: 'dbar-step', text: readOnly() ? '응답을 마감했어요.' : '안 되는 날을 표시하면 모두 되는 날을 추천해 드려요.' }));
         return;
       }
       const all = !top.no.length && !top.maybe.length;
-      barBest.append(...[h('div', { class: 'eyebrow', text: '지금 1순위' }),
+      barBest.append(...[h('div', { class: 'eyebrow', text: waiting() ? '지금까지 가장 많이 되는 날' : '가장 많이 되는 날' }),
         h('div', { class: 'dbar-when' }, rLabel(top) + (top.L > 1 ? ` · ${lenLabel(S.nights)}` : ''),
-          all ? h('span', { class: 'pill all', text: '전원 가능' }) : h('span', { class: 'pill part', text: `${top.ok.length}/${ids.length}명 가능` })),
-        isOwner() ? h('button', { class: 'btn small primary', type: 'button', onclick: e => confirmRange(top.s, top.e, e.currentTarget) }, '이 날짜로 확정') : null].filter(Boolean));
+          all ? allPill(ids.length) : h('span', { class: 'pill part', text: `${top.ok.length}/${ids.length}명 가능` })),
+        isOwner() ? h('button', { class: 'btn' + (waiting() ? '' : ' primary'), type: 'button', onclick: e => confirmRange(top.s, top.e, e.currentTarget) }, '이 날짜로 확정') : null].filter(Boolean));
     }
 
     // ── saving
@@ -1001,7 +1000,7 @@
           S.entries[saved.id] = saved;
           if (S.saveTimer) applyLocal();
           B.notify(code);
-          if (!S.saveTimer && !S.inflight) { S.dirty = false; setSave('저장됨 ✓'); }
+          if (!S.saveTimer && !S.inflight) { S.dirty = false; setSave('저장됨'); }
           scheduleResults();
         }, err => {
           S.inflight--; S.dirty = false;
@@ -1078,7 +1077,7 @@
         h('span', {}, '애매 ', h('b', { text: c.maybe }), '일'),
         h('span', {}, '불가 ', h('b', { text: c.no }), '일'));
       if (document.activeElement !== nick) nick.value = S.draft.display_name || '';
-      nick.placeholder = S.editingKey === 'me' ? `비워 두면 "${me.name}"` : '팀원 이름';
+      nick.placeholder = S.editingKey === 'me' ? `비워 두면 "${me.name}"` : '멤버 이름';
       if (document.activeElement !== note) note.value = S.draft.note || '';
       if ((S.draft.note || '').trim()) moreBox.open = true;
       for (const el of [nick, note, qWeekend, qWeekday, qHoliday, qClear, modeNo, modeOk]) el.disabled = ro;
@@ -1161,8 +1160,8 @@
       return [
         ...['ok', 'maybe', 'no'].map(k => ({ icon: { ok: '○', maybe: '△', no: '✕' }[k], label: `${D.short(d)} ${LABEL[k]}` + (cur === k ? ' (지금)' : ''), disabled: ro || cur === k, run: () => set(k) })),
         '-',
-        { icon: '↺', label: '이 날 표시 지우기', disabled: ro || !S.draft.days[d], run: () => set(S.draft.rest) },
-        { icon: '🗓', label: `이 주 ${wk ? '주말' : '평일'} 모두 ${LABEL[cur]}`, disabled: ro, run: () => {
+        { icon: 'undo', label: '이 날 표시 지우기', disabled: ro || !S.draft.days[d], run: () => set(S.draft.rest) },
+        { icon: 'calendar', label: `이 주 ${wk ? '주말' : '평일'} 모두 ${LABEL[cur]}`, disabled: ro, run: () => {
           const base = D.parse(d), w = base.getDay();
           for (let k = 0; k < 7; k++) {
             const x = new Date(base); x.setDate(base.getDate() - w + k);
@@ -1183,11 +1182,11 @@
       const r = evalRange(i, L, respondents());
       const isConf = S.ev.confirmed_start === r.s && S.ev.confirmed_end === r.e;
       return [
-        { icon: '📅', label: `${D.short(d)}부터 ${lenLabel(L - 1)} 보기`, run: () => pickDay(d, L, true) },
+        { icon: 'calendar', label: `${D.short(d)}부터 ${lenLabel(L - 1)} 보기`, run: () => pickDay(d, L, true) },
         L > 1 ? { icon: '•', label: `${D.short(d)} 하루만 보기`, run: () => pickDay(d, 1, true) } : null,
         isOwner() ? '-' : null,
-        isOwner() ? { icon: '✓', label: isConf ? '이미 확정된 기간이에요' : `${rText(r)}로 확정`, disabled: isConf, run: () => confirmRange(r.s, r.e) } : null,
-        isOwner() && L > 1 ? { icon: '✓', label: `${D.short(d)} 하루로 확정`, run: () => confirmRange(d, d) } : null,
+        isOwner() ? { icon: 'check', label: isConf ? '이미 확정된 기간이에요' : `${rText(r)}로 확정`, disabled: isConf, run: () => confirmRange(r.s, r.e) } : null,
+        isOwner() && L > 1 ? { icon: 'check', label: `${D.short(d)} 하루로 확정`, run: () => confirmRange(d, d) } : null,
       ];
     });
     modeNo.onclick = () => setMode('ok');
@@ -1269,7 +1268,7 @@
       const isConf = S.ev.confirmed_start === r.s && S.ev.confirmed_end === r.e;
       const setL = L => { S.highlight = { i: hl.i, L }; renderResults(); };
       const total = ids.length;
-      const pill = !total ? null : !r.no.length && !r.maybe.length ? h('span', { class: 'pill all', text: '전원 가능' })
+      const pill = !total ? null : !r.no.length && !r.maybe.length ? allPill(total)
         : h('span', { class: 'pill ' + (r.blocked ? 'bad' : 'part') }, `${r.ok.length}/${total}명 가능`, r.maybe.length ? h('small', { text: ` · 애매 ${r.maybe.length}` }) : null);
       const chips = total ? ['ok', 'maybe', 'no'].filter(k => r[k].length).map(k =>
         h('div', { class: 'who' }, h('span', { class: 'eyebrow', style: 'align-self:center;min-width:34px', text: LABEL[k] }),
@@ -1298,7 +1297,7 @@
       respCount.textContent = `응답 ${ids.length}명`;
       resExtra.hidden = !ids.length && !isOwner(); mxPanel.hidden = !ids.length;
       copyRow.hidden = !ids.length;
-      heatHint.textContent = isOwner() ? '날짜별 가능 인원 · 날짜를 누르면 그날부터 기간을 골라 바로 확정할 수 있어요' : '날짜별 가능 인원 · 날짜를 누르면 그 기간에 누가 되는지 보여요';
+      heatHint.textContent = isOwner() ? '날짜를 누르면 그날부터 기간을 골라 확정할 수 있어요' : '날짜를 누르면 누가 되는지 보여요';
       const dowTxt = S.startDows.size === 7 ? '아무 요일 출발' : [5, 6, 0, 1, 2, 3, 4].filter(i => S.startDows.has(i)).map(i => D.DOW[i]).join('·') + ' 출발';
       condSum.textContent = `· ${lenLabel(S.nights)} · ${dowTxt}`;
       renderBar(ids, ids.length ? rank(ids)[0] : null);
@@ -1314,21 +1313,21 @@
 
       recBox.replaceChildren();
       if (!ids.length) {
-        recBox.append(h('div', { class: 'empty' }, '아직 응답이 없어요.', h('br'), '내 일정부터 표시하면 여기에 추천 날짜가 떠요.'));
+        recBox.append(h('div', { class: 'empty' }, '일정을 표시하면 추천 날짜가 나와요.'));
       } else {
         const recs = rank(ids).slice(0, 6);
         if (!recs.length) recBox.append(h('div', { class: 'empty', text: '고른 시작 요일로 가능한 날짜가 없어요.' }));
         const ul = h('ul', { class: 'recs' });
         recs.forEach((r, n) => {
           const total = ids.length;
-          const pill = !r.no.length && !r.maybe.length ? h('span', { class: 'pill all', text: '전원 가능' })
+          const pill = !r.no.length && !r.maybe.length ? allPill(total)
             : h('span', { class: 'pill ' + (r.blocked ? 'bad' : 'part') }, `${r.ok.length}/${total}명 가능`, r.maybe.length ? h('small', { text: ` · 애매 ${r.maybe.length}` }) : null);
           const why = h('div', { class: 'why' });
           if (r.blocked) why.append(h('b', { text: '필수 인원 불가 · ' }));
           if (r.no.length) why.append('불가: ', h('b', { text: names(r.no) }));
           if (r.no.length && r.maybe.length) why.append(' · ');
           if (r.maybe.length) why.append('애매: ', h('b', { text: names(r.maybe) }));
-          if (!r.no.length && !r.maybe.length) why.append(`${total}명 모두 가능해요`);
+          
           const on = S.highlight && S.highlight.i === r.i && S.highlight.L === r.L;
           const isConf = S.ev.confirmed_start === r.s && S.ev.confirmed_end === r.e;
           ul.append(h('li', { class: 'rec-li' }, h('button', {
@@ -1337,13 +1336,13 @@
           }, h('span', { class: 'rk', text: n + 1 }),
             h('div', {}, h('div', { class: 'when' }, rLabel(r), r.L > 1 ? h('span', { class: 'len' }, h('i', { text: ' · ' }), lenLabel(S.nights)) : null), why), pill),
             isOwner() ? h('button', {
-              type: 'button', class: 'btn small ' + (isConf ? '' : 'primary'), disabled: isConf,
+              type: 'button', class: 'btn small', disabled: isConf, 'aria-label': `${rText(r)} 확정`,
               onclick: e => confirmRange(r.s, r.e, e.currentTarget)
-            }, isConf ? '확정된 날짜' : '이 날짜로 확정') : (isConf ? h('span', { class: 'badge host', text: '확정' }) : null)));
+            }, isConf ? '확정됨' : '확정') : (isConf ? h('span', { class: 'badge host', text: '확정' }) : null)));
           ctxMenu(ul.lastChild, () => [
-            isOwner() ? { icon: '✓', label: isConf ? '이미 확정된 날짜예요' : '이 날짜로 확정', disabled: isConf, run: () => confirmRange(r.s, r.e) } : null,
-            { icon: '📅', label: '달력에서 보기', run: () => { S.highlight = { i: r.i, L: r.L }; S.selected = r.s; renderResults(); heatCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } },
-            { icon: '📋', label: '이 후보 복사', run: () => copyQuiet(`[${S.ev.title}] ${rText(r)} — ` + ((!r.no.length && !r.maybe.length) ? '전원 가능' : `가능 ${r.ok.length}/${total}명`)) },
+            isOwner() ? { icon: 'check', label: isConf ? '이미 확정된 날짜예요' : '이 날짜로 확정', disabled: isConf, run: () => confirmRange(r.s, r.e) } : null,
+            { icon: 'calendar', label: '달력에서 보기', run: () => { S.highlight = { i: r.i, L: r.L }; S.selected = r.s; renderResults(); heatCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } },
+            { icon: 'copy', label: '이 후보 복사', run: () => copyQuiet(`[${S.ev.title}] ${rText(r)} — ` + ((!r.no.length && !r.maybe.length) ? allText(ids.length) : `가능 ${r.ok.length}/${total}명`)) },
           ]);
         });
         recBox.append(ul);
@@ -1364,14 +1363,14 @@
         }, h('span', { class: 'num', text: day }),
           D.HOLIDAYS[d] ? h('span', { class: 'holn', text: D.HOLIDAYS[d] }) : null,
           ids.length ? h('span', { class: 'cnt' }, h('b', { text: r.ok.length }), h('small', { text: `/${ids.length}` })) : null,
-          h('span', { class: 'bar' }, h('i', { class: 'b-ok', style: `width:${ratio * 100}%` }), h('i', { class: 'b-maybe', style: `width:${ids.length ? r.maybe.length / n * 100 : 0}%` })));
-        if (ids.length) cell.style.background = `color-mix(in oklab, var(--ok) ${Math.round(ratio * ratio * 50)}%, var(--surface))`;
+          r.maybe.length ? h('span', { class: 'mb', text: `애매 ${r.maybe.length}` }) : null);
+        if (ids.length) cell.style.background = `color-mix(in oklab, var(--ok) ${Math.round(ratio ** 4 * 44)}%, var(--surface))`;
         if (blocked && ids.length) cell.style.backgroundImage = 'repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in oklab,var(--no) 22%,transparent) 6px 8px)';
         tip.bind(cell, () => tipContent(title, ids.length, [
           { k: 'ok', label: '가능', names: r.ok.map(displayName) },
           { k: 'maybe', label: '애매', names: r.maybe.map(displayName) },
           { k: 'no', label: '불가', names: r.no.map(displayName) },
-        ]));
+        ], allText(ids.length)));
         return cell;
       });
 
@@ -1405,10 +1404,10 @@
           h('label', { for: 'req-' + id }, cb, h('span', { text: displayName(id) + (isMine(id) ? ' (나)' : '') + (e.user_id == null ? ' *' : '') })),
           e.note ? h('span', { class: 'note', title: e.note, text: e.note }) : null));
         ctxMenu(tr, () => [
-          { icon: S.required.has(id) ? '☐' : '☑', label: S.required.has(id) ? '필수 인원에서 빼기' : '필수 인원으로 체크', run: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } },
-          isOwner() && e.user_id == null && !readOnly() ? { icon: '✎', label: `${displayName(id)} 일정 대신 고치기`, run: () => { switchTo(id); editCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } : null,
-          isMine(id) && !readOnly() ? { icon: '✎', label: '내 일정 고치기', run: () => { if (S.editingKey !== 'me') switchTo('me'); editCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } : null,
-          e.note ? { icon: '📋', label: '메모 복사', run: () => copyQuiet(e.note) } : null,
+          { icon: S.required.has(id) ? 'square' : 'check', label: S.required.has(id) ? '필수 인원에서 빼기' : '필수 인원으로 체크', run: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } },
+          isOwner() && e.user_id == null && !readOnly() ? { icon: 'edit', label: `${displayName(id)} 일정 대신 고치기`, run: () => { switchTo(id); editCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } : null,
+          isMine(id) && !readOnly() ? { icon: 'edit', label: '내 일정 고치기', run: () => { if (S.editingKey !== 'me') switchTo('me'); editCal.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } : null,
+          e.note ? { icon: 'copy', label: '메모 복사', run: () => copyQuiet(e.note) } : null,
         ]);
         for (const d of S.dates) {
           const st = statusOf(e, d);
@@ -1429,12 +1428,12 @@
       const ids = respondents(); if (!ids.length) return;
       const lines = [`[${S.ev.title}] 후보 날짜 · ${lenLabel(S.nights)} · 응답 ${ids.length}명`];
       rank(ids).slice(0, 5).forEach((r, i) => {
-        let t = `${i + 1}) ${rLabel(r)} — ` + ((!r.no.length && !r.maybe.length) ? '전원 가능' : `가능 ${r.ok.length}명`);
+        let t = `${i + 1}) ${rLabel(r)} — ` + ((!r.no.length && !r.maybe.length) ? allText(ids.length) : `가능 ${r.ok.length}명`);
         if (r.no.length) t += ` / 불가: ${names(r.no)}`;
         if (r.maybe.length) t += ` / 애매: ${names(r.maybe)}`;
         lines.push(t);
       });
-      lines.push('', '아직 안 한 사람 여기서 👉 ' + shareUrl(code));
+      lines.push('', '아직이면 여기서 표시해 줘: ' + shareUrl(code));
       copyText(lines.join('\n'), copyBtn, copyFallback);
     };
 
@@ -1513,7 +1512,7 @@
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
     h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, switchAccount, modeAskKey, askModeSoon, memberChips,
-    me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
+    ic, me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 
   // ───────── router ─────────
