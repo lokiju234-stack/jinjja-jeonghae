@@ -251,6 +251,9 @@
   async function signOut() { await withAuth(() => B.signOut()); me = null; store.del(window.EB.RETURN_KEY); renderNav(); go('#/'); }
   // 다른 계정으로 다시 로그인하고, 로그인하면 hash 로 돌아옴 (초대 링크에서 계정을 잘못 골랐을 때)
   async function switchAccount(hash) { await withAuth(() => B.signOut()); me = null; store.set(window.EB.RETURN_KEY, hash); renderNav(); go('#/login'); }
+  // 날짜를 막 확정했을 때만 "일정은 어떻게 짤까요?"를 묻도록 이 탭에 표시 (trip.js 가 읽고, 답하거나 닫으면 지움)
+  const modeAskKey = id => 'eb-mode-ask-' + id;
+  function askModeSoon(id, start) { try { sessionStorage.setItem(modeAskKey(id), start); } catch {} }
   function renderNav() {
     const nav = document.getElementById('nav');
     if (me) {
@@ -623,6 +626,7 @@
       submit.disabled = true;
       try {
         const ev = await B.createEvent(row);
+        if (row.confirmed_start) askModeSoon(ev.id, row.confirmed_start);
         go('#/e/' + ev.code + '/new');
       } catch (ex) { fail('여행을 만들지 못했어요: ' + (ex.message || ex)); submit.disabled = false; }
     });
@@ -1243,6 +1247,7 @@
       if (btn) btn.disabled = true;
       try {
         S.ev = await B.updateEvent(S.ev.id, { confirmed_start: s, confirmed_end: e });
+        askModeSoon(S.ev.id, s);
         B.notify(code); host.onChanged && host.onChanged(S.ev, 'plan');
       } catch (ex) {
         if (btn) { btn.disabled = false; btn.textContent = '확정하지 못했어요'; } else toast('확정하지 못했어요');
@@ -1507,7 +1512,7 @@
 
   // 다른 화면 파일(trip.js)에서 쓰는 공용 도구
   window.EBUI = {
-    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, switchAccount, memberChips,
+    h, store, clone, go, copyText, setPage, shareUrl, D, B, LEN_LABEL, lenLabel, addCleanup, ask, ctxMenu, toast, copyQuiet, switchAccount, modeAskKey, askModeSoon, memberChips,
     me: () => me, navToken: () => navToken, datePoll: viewEvent, route, tip, tipContent,
   };
 

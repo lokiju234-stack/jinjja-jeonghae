@@ -128,22 +128,23 @@
       free: { name: '자유롭게 정해요', tag: '누구나 편집', desc: '뼈대부터 세부 일정까지 누구나 짤 수 있어요.' },
     };
     const MODE_SET_KEY = 'eb-mode-set-' + ev.id; // 방장이 계획 방식을 한 번 골랐는지 (이 기기)
-    // 날짜가 확정되면 계획 방식을 한 번 더 물어봄 (확정된 날짜마다 한 번, 이 기기)
-    const RECHECK_KEY = 'eb-mode-recheck-' + ev.id;
-    const markModeSet = () => { try { localStorage.setItem(MODE_SET_KEY, '1'); if (ev.confirmed_start) localStorage.setItem(RECHECK_KEY, ev.confirmed_start); } catch {} };
-    const needRecheck = () => { if (!isOwner || !ev.confirmed_start) return false; try { return localStorage.getItem(RECHECK_KEY) !== ev.confirmed_start; } catch { return false; } };
-    const modeSet = () => { try { return !!localStorage.getItem(MODE_SET_KEY); } catch { return true; } };
+    // 날짜를 막 확정한 그 탭에서만 계획 방식을 한 번 물어봄 (U.askModeSoon 이 남긴 표시).
+    // 링크로 들어올 때는 표시가 없으니 묻지 않음 — 카카오톡 안 브라우저처럼 저장소가 비는 곳에서도 반복되지 않음
+    const markModeSet = () => { try { localStorage.setItem(MODE_SET_KEY, '1'); } catch {} try { sessionStorage.removeItem(U.modeAskKey(ev.id)); } catch {} };
+    const needRecheck = () => { if (!isOwner || !ev.confirmed_start) return false; try { return sessionStorage.getItem(U.modeAskKey(ev.id)) === ev.confirmed_start; } catch { return false; } };
+    // 기본값(free)이 아니면 이미 고른 것
+    const modeSet = () => { if (ev.plan_mode && ev.plan_mode !== 'free') return true; try { return !!localStorage.getItem(MODE_SET_KEY); } catch { return true; } };
     function modeCards(cur, onPick) {
       return h('div', { class: 'mode-pick plan-mode-pick', role: 'radiogroup', 'aria-label': '계획 방식' },
         Object.entries(MODES).map(([k, m], n) => h('button', {
           type: 'button', role: 'radio', class: 'mode-card plan-mode-card', 'aria-checked': String(k === cur), onclick: () => onPick(k)
         }, h('b', {}, h('span', { class: 'pm-no', text: String(n + 1) }), m.name), h('span', { text: m.desc }))));
     }
-    // ② 계획 방식을 고르면 이어서 "여행지 정했는지"를 물음 (방장, 이 기기). 화면이 새로 그려져도 이어지도록 표시를 남김
+    // ② 계획 방식을 고르면 이어서 "여행지 정했는지"를 물음 (방장, 이 탭). 화면이 새로 그려져도 이어지도록 표시를 남김
     const DEST_KEY = 'eb-dest-ask-' + ev.id;
-    const askDestNext = () => { if (destOn) try { localStorage.setItem(DEST_KEY, '1'); } catch {} };
-    const destPending = () => { if (!destOn || !isOwner) return false; try { return localStorage.getItem(DEST_KEY) === '1'; } catch { return false; } };
-    const destDone = () => { try { localStorage.removeItem(DEST_KEY); } catch {} };
+    const askDestNext = () => { if (destOn) try { sessionStorage.setItem(DEST_KEY, '1'); } catch {} };
+    const destPending = () => { if (!destOn || !isOwner) return false; try { return sessionStorage.getItem(DEST_KEY) === '1'; } catch { return false; } };
+    const destDone = () => { try { sessionStorage.removeItem(DEST_KEY); } catch {} };
     const DEST_OPTS = {
       set: { name: '어디로 갈지 정했어요', desc: '여행지를 적어 두면 모두의 화면 맨 위에 보여요.' },
       ask: { name: '아직 어디로 갈지 안 정했어요', desc: '팀원들한테 추천 받고 싶어요. 각자 가고 싶은 곳을 링크와 함께 올리고 👍로 골라요.' },
@@ -850,7 +851,7 @@
         if (!n) return fail('돌아오는 날이 출발일보다 빠르지 않게 골라 주세요.');
         if (n > 60) return fail('여행은 최대 60일까지 정할 수 있어요.');
         ok.disabled = true;
-        try { await B.updateEvent(ev.id, { confirmed_start: st.value, confirmed_end: en.value, trip_days: n }); notify(); onDone ? onDone() : U.route(); }
+        try { await B.updateEvent(ev.id, { confirmed_start: st.value, confirmed_end: en.value, trip_days: n }); U.askModeSoon(ev.id, st.value); notify(); onDone ? onDone() : U.route(); }
         catch (e) { fail('저장하지 못했어요: ' + e.message); ok.disabled = false; }
       };
       // 날짜는 아직인데 기간만 먼저 (일정표 뼈대가 이 일수로 만들어짐)
